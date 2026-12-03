@@ -1,61 +1,94 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+  }
+
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    background-color: #090a0d;
+    background-color: #07080c;
     color: #f4f4f6;
   }
+
   h1, h2, h3, .font-display {
     font-family: 'Poppins', 'Inter', system-ui, sans-serif;
   }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.2) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.2);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.35);
+  }
 }
 
-/* Dot-matrix pixel icons style like Pingless feature cards */
 .vx-card {
-  background: #101217;
+  background: linear-gradient(180deg, rgba(18, 21, 30, 0.96) 0%, rgba(13, 15, 22, 0.98) 100%);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
+  border-radius: 16px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
 }
 
 .vx-card-hover {
-  background: #101217;
+  background: linear-gradient(180deg, rgba(18, 21, 30, 0.96) 0%, rgba(13, 15, 22, 0.98) 100%);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
+  border-radius: 16px;
   transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
 }
 
 .vx-card-hover:hover {
-  border-color: rgba(255, 255, 255, 0.22);
-  background: #14171f;
+  border-color: rgba(99, 102, 241, 0.4);
+  transform: translateY(-1px);
 }
 
 .vx-input {
-  background: #0b0d12;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #090b10;
+  border: 1px solid rgba(255, 255, 255, 0.11);
   border-radius: 10px;
   color: #f4f4f6;
-  padding: 0.65rem 0.9rem;
+  padding: 0.6rem 0.85rem;
   width: 100%;
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .vx-input:focus {
-  border-color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(129, 140, 248, 0.65);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
 }
 
 .vx-btn-primary {
-  background: #ffffff;
+  background: linear-gradient(135deg, #ffffff 0%, #e4e7ff 100%);
   color: #090a0d;
   font-weight: 600;
   border-radius: 10px;
   padding: 0.6rem 1.2rem;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+  box-shadow: 0 4px 16px rgba(255, 255, 255, 0.12);
 }
 
 .vx-btn-primary:hover:not(:disabled) {
-  opacity: 0.9;
+  opacity: 0.94;
+  transform: translateY(-1px);
 }
 
 .vx-btn-primary:disabled {
@@ -65,8 +98,8 @@
 
 .vx-btn-outline {
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #f4f4f6;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e4e4e7;
   font-weight: 500;
   border-radius: 10px;
   padding: 0.55rem 1.1rem;
@@ -75,5 +108,5 @@
 
 .vx-btn-outline:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.24);
 }

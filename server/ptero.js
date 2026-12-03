@@ -311,3 +311,11 @@ export async function updatePteroServerBuild(pteroServerId, { allocationId, ramM
 export async function deletePteroServer(pteroServerId) {
   return pteroRequest('DELETE', `/api/application/servers/${pteroServerId}/force`);
 }
+
+export async function suspendPteroServer(pteroServerId) {
+  return pteroRequest('POST', `/api/application/servers/${pteroServerId}/suspend`);
+}
+
+export async function unsuspendPteroServer(pteroServerId) {
+  return pteroRequest('POST', `/api/application/servers/${pteroServerId}/unsuspend`);
+}

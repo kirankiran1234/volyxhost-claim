@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import './db.js';
+import { startBillingLoop } from './billing.js';
 import publicRoutes from './routes/public.js';
 import authRoutes from './routes/auth.js';
 import serverRoutes from './routes/servers.js';
@@ -48,4 +49,5 @@ if (fs.existsSync(distDir)) {
 
 app.listen(PORT, HOST, () => {
   console.log(`VolyxHost Claim listening on http://${HOST}:${PORT}`);
+  startBillingLoop();
 });

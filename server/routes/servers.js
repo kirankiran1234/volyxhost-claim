@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, getSetting, addCredits } from '../db.js';
 import { requireAuth, sanitizeUser } from '../auth.js';
-import { ensurePteroUser, createPteroServer, updatePteroServerBuild, deletePteroServer } from '../ptero.js';
+import { ensurePteroUser, createPteroServer, updatePteroServerBuild, deletePteroServer, unsuspendPteroServer } from '../ptero.js';
 
 const router = Router();
 
@@ -22,9 +22,14 @@ router.get('/catalog', requireAuth, (req, res) => {
     ORDER BY category ASC, name ASC
   `).all();
 
+  const plans = db.prepare(`
+    SELECT * FROM plans WHERE enabled = 1 ORDER BY sort_order ASC, create_cost ASC, id ASC
+  `).all();
+
   res.json({
     nodes,
     eggs,
+    plans,
     ceilings: {
       max_ram_mb: Number(getSetting('max_server_ram_mb', '16384')),
       max_cpu_pct: Number(getSetting('max_server_cpu_pct', '200')),
@@ -51,9 +56,7 @@ router.post('/', requireAuth, async (req, res) => {
     const name = String(req.body?.name || '').trim();
     const nodeId = Number(req.body?.node_id);
     const eggId = Number(req.body?.egg_id);
-    const ramMb = Math.round(Number(req.body?.ram_mb));
-    const cpuPct = Math.round(Number(req.body?.cpu_pct));
-    const diskMb = Math.round(Number(req.body?.disk_mb));
+    const planId = req.body?.plan_id ? Number(req.body.plan_id) : null;
 
     if (!name || name.length < 2 || name.length > 48) {
       return res.status(400).json({ error: 'Server name must be 2–48 characters' });
@@ -61,26 +64,47 @@ router.post('/', requireAuth, async (req, res) => {
     if (!Number.isFinite(nodeId) || !Number.isFinite(eggId)) {
       return res.status(400).json({ error: 'Please select a location and server image' });
     }
-    if (ramMb < 512 || cpuPct < 50 || diskMb < 1024) {
-      return res.status(400).json({ error: 'Minimum resources: 512 MB RAM, 50% CPU, 1 GB Disk' });
-    }
 
     const userWithUsage = sanitizeUser(req.user);
-    const leftRam = req.user.ram_mb - userWithUsage.usage.ram_mb;
-    const leftCpu = req.user.cpu_pct - userWithUsage.usage.cpu_pct;
-    const leftDisk = req.user.disk_mb - userWithUsage.usage.disk_mb;
     const leftSlots = req.user.server_slots - userWithUsage.usage.slots;
-
     if (leftSlots <= 0) return res.status(400).json({ error: 'No server slots remaining on your account' });
-    if (ramMb > leftRam) return res.status(400).json({ error: `Not enough RAM remaining (${(leftRam / 1024).toFixed(2)} GB left)` });
-    if (cpuPct > leftCpu) return res.status(400).json({ error: `Not enough CPU remaining (${leftCpu}% left)` });
-    if (diskMb > leftDisk) return res.status(400).json({ error: `Not enough Disk remaining (${(leftDisk / 1024).toFixed(2)} GB left)` });
 
-    const maxRam = Number(getSetting('max_server_ram_mb', '16384'));
-    const maxCpu = Number(getSetting('max_server_cpu_pct', '200'));
-    const maxDisk = Number(getSetting('max_server_disk_mb', '30720'));
-    if (ramMb > maxRam || cpuPct > maxCpu || diskMb > maxDisk) {
-      return res.status(400).json({ error: `Per-server limit exceeded (max ${maxRam / 1024} GB RAM, ${maxCpu}% CPU, ${maxDisk / 1024} GB Disk)` });
+    let ramMb, cpuPct, diskMb, backupSlots, allocSlots, createCost = 0, hourlyCost = 0, planName = 'Custom';
+    let selectedPlan = null;
+
+    if (planId) {
+      selectedPlan = db.prepare('SELECT * FROM plans WHERE id = ? AND enabled = 1').get(planId);
+      if (!selectedPlan) return res.status(404).json({ error: 'Selected plan is not available' });
+      ramMb = selectedPlan.ram_mb;
+      cpuPct = selectedPlan.cpu_pct;
+      diskMb = selectedPlan.disk_mb;
+      backupSlots = selectedPlan.backup_slots;
+      allocSlots = selectedPlan.allocation_slots;
+      createCost = Number(selectedPlan.create_cost || 0);
+      hourlyCost = Number(selectedPlan.hourly_cost || 0);
+      planName = selectedPlan.name;
+
+      if (req.user.credits < createCost) {
+        return res.status(400).json({
+          error: `You need ${createCost} Coins to deploy "${planName}" (you have ${req.user.credits.toFixed(2)} Coins)`,
+        });
+      }
+    } else {
+      ramMb = Math.round(Number(req.body?.ram_mb));
+      cpuPct = Math.round(Number(req.body?.cpu_pct));
+      diskMb = Math.round(Number(req.body?.disk_mb));
+      backupSlots = req.user.backup_slots;
+      allocSlots = req.user.allocation_slots;
+
+      if (ramMb < 512 || cpuPct < 50 || diskMb < 1024) {
+        return res.status(400).json({ error: 'Minimum resources: 512 MB RAM, 50% CPU, 1 GB Disk' });
+      }
+      const leftRam = req.user.ram_mb - userWithUsage.usage.ram_mb;
+      const leftCpu = req.user.cpu_pct - userWithUsage.usage.cpu_pct;
+      const leftDisk = req.user.disk_mb - userWithUsage.usage.disk_mb;
+      if (ramMb > leftRam) return res.status(400).json({ error: `Not enough RAM remaining (${(leftRam / 1024).toFixed(2)} GB left)` });
+      if (cpuPct > leftCpu) return res.status(400).json({ error: `Not enough CPU remaining (${leftCpu}% left)` });
+      if (diskMb > leftDisk) return res.status(400).json({ error: `Not enough Disk remaining (${(leftDisk / 1024).toFixed(2)} GB left)` });
     }
 
     const node = db.prepare('SELECT * FROM nodes_cache WHERE ptero_node_id = ? AND enabled = 1').get(nodeId);
@@ -99,30 +123,38 @@ router.post('/', requireAuth, async (req, res) => {
       ramMb,
       cpuPct,
       diskMb,
-      backupSlots: req.user.backup_slots,
-      allocationSlots: req.user.allocation_slots,
+      backupSlots,
+      allocationSlots: allocSlots,
     });
 
+    const nowIso = new Date().toISOString();
     const renewalHours = Number(getSetting('renewal_hours', '48'));
     const expiresAt = new Date(Date.now() + renewalHours * 3600 * 1000).toISOString();
     const ipDisplay = alloc.alias || alloc.ip || node.fqdn;
 
-    const info = db.prepare(`
-      INSERT INTO servers (
-        user_id, ptero_server_id, ptero_identifier, ptero_uuid, allocation_id,
-        name, node_id, node_name, location_id, location_name, egg_id, egg_name, nest_id,
-        ram_mb, cpu_pct, disk_mb, ip_address, port, status, expires_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
-    `).run(
-      req.user.id, pServer.id, pServer.identifier, pServer.uuid, alloc.id,
-      name, node.ptero_node_id, node.name, node.location_id, node.display_name || node.location_short,
-      egg.ptero_egg_id, egg.name, egg.nest_id,
-      ramMb, cpuPct, diskMb, ipDisplay, alloc.port, expiresAt
-    );
-
-    const created = db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(info.lastInsertRowid));
-    db.prepare('INSERT INTO notifications (user_id, title, body) VALUES (?, ?, ?)')
-      .run(req.user.id, `Server "${name}" created`, `Your server is ready on ${node.display_name || node.name} (${ipDisplay}:${alloc.port}).`);
+    const created = db.transaction(() => {
+      if (createCost > 0) {
+        addCredits(req.user.id, -createCost, 'plan', `Created "${name}" on ${planName} (${createCost} Coins)`);
+      }
+      const info = db.prepare(`
+        INSERT INTO servers (
+          user_id, ptero_server_id, ptero_identifier, ptero_uuid, allocation_id,
+          name, node_id, node_name, location_id, location_name, egg_id, egg_name, nest_id,
+          plan_id, plan_name, ram_mb, cpu_pct, disk_mb, hourly_cost, ip_address, port,
+          status, last_billed_at, expires_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+      `).run(
+        req.user.id, pServer.id, pServer.identifier, pServer.uuid, alloc.id,
+        name, node.ptero_node_id, node.name, node.location_id, node.display_name || node.location_short,
+        egg.ptero_egg_id, egg.name, egg.nest_id,
+        selectedPlan ? selectedPlan.id : null, planName,
+        ramMb, cpuPct, diskMb, hourlyCost, ipDisplay, alloc.port,
+        nowIso, expiresAt
+      );
+      db.prepare('INSERT INTO notifications (user_id, title, body) VALUES (?, ?, ?)')
+        .run(req.user.id, `Server "${name}" created`, `Deployed on ${node.display_name || node.name} (${ipDisplay}:${alloc.port}) · ${hourlyCost} Coins/hr.`);
+      return db.prepare('SELECT * FROM servers WHERE id = ?').get(Number(info.lastInsertRowid));
+    })();
 
     res.json({ server: created, user: sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)) });
   } catch (err) {
@@ -213,6 +245,38 @@ router.post('/:id/bypass', requireAuth, (req, res) => {
     server: db.prepare('SELECT * FROM servers WHERE id = ?').get(srv.id),
     user: sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)),
   });
+});
+
+router.post('/:id/unsuspend', requireAuth, async (req, res) => {
+  try {
+    const srv = db.prepare("SELECT * FROM servers WHERE id = ? AND user_id = ? AND status = 'suspended'").get(req.params.id, req.user.id);
+    if (!srv) return res.status(404).json({ error: 'Suspended server not found' });
+
+    const charge = Number(srv.hourly_cost || 0);
+    if (req.user.credits < charge) {
+      return res.status(400).json({ error: `You need at least ${charge} Coins (1 hour) to resume this server.` });
+    }
+
+    if (srv.ptero_server_id) {
+      await unsuspendPteroServer(srv.ptero_server_id);
+    }
+
+    const nowIso = new Date().toISOString();
+    const tx = db.transaction(() => {
+      if (charge > 0) {
+        addCredits(req.user.id, -charge, 'hourly', `Resumed "${srv.name}" (1h advance: ${charge} Coins)`);
+      }
+      db.prepare("UPDATE servers SET status = 'active', suspended_reason = '', last_billed_at = ? WHERE id = ?").run(nowIso, srv.id);
+    });
+    tx();
+
+    res.json({
+      server: db.prepare('SELECT * FROM servers WHERE id = ?').get(srv.id),
+      user: sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)),
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 router.delete('/:id', requireAuth, async (req, res) => {

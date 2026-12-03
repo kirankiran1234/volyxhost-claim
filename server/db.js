@@ -64,6 +64,23 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    badge TEXT DEFAULT '',
+    ram_mb INTEGER NOT NULL,
+    cpu_pct INTEGER NOT NULL,
+    disk_mb INTEGER NOT NULL,
+    backup_slots INTEGER NOT NULL DEFAULT 1,
+    allocation_slots INTEGER NOT NULL DEFAULT 0,
+    create_cost REAL NOT NULL DEFAULT 200,
+    hourly_cost REAL NOT NULL DEFAULT 5,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE TABLE IF NOT EXISTS servers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -79,12 +96,17 @@ db.exec(`
     egg_id INTEGER NOT NULL,
     egg_name TEXT NOT NULL,
     nest_id INTEGER NOT NULL,
+    plan_id INTEGER,
+    plan_name TEXT DEFAULT 'Custom',
     ram_mb INTEGER NOT NULL,
     cpu_pct INTEGER NOT NULL,
     disk_mb INTEGER NOT NULL,
+    hourly_cost REAL NOT NULL DEFAULT 0,
     ip_address TEXT DEFAULT '',
     port INTEGER DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'active',
+    suspended_reason TEXT DEFAULT '',
+    last_billed_at TEXT,
     expires_at TEXT NOT NULL,
     bypass_until TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -211,6 +233,20 @@ db.exec(`
   );
 `);
 
+// Safe migrations for existing databases
+const serverCols = new Set(db.prepare('PRAGMA table_info(servers)').all().map((c) => c.name));
+for (const [col, def] of [
+  ['plan_id', 'INTEGER'],
+  ['plan_name', "TEXT DEFAULT 'Custom'"],
+  ['hourly_cost', 'REAL NOT NULL DEFAULT 0'],
+  ['suspended_reason', "TEXT DEFAULT ''"],
+  ['last_billed_at', 'TEXT'],
+]) {
+  if (!serverCols.has(col)) {
+    db.exec(`ALTER TABLE servers ADD COLUMN ${col} ${def};`);
+  }
+}
+
 export function getSetting(key, fallback = '') {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
   return row ? row.value : fallback;
@@ -308,6 +344,18 @@ export function seedDefaults() {
     ins.run('🚀', 'VolyxHost Free Panel Dashboard Launched', 'v1.0.0', 'FEATURE', 'Create free Minecraft & game servers directly connected to fp.volyxhost.com, earn Credits via Daily Rewards, AFK Page, ShortLinks & Referrals, and upgrade resources anytime.', 'Today');
     ins.run('✨', 'ShortLinks & AFK Economy Live', '', 'IMPROVEMENT', 'Earn 5 Credits/min on the AFK page and up to 300 Credits per completed ShortLink every 12 hours. Use Credits to renew servers or buy permanent RAM, CPU, Disk & slots in the Store.', 'Today');
     ins.run('🛡️', 'AMD 4.3GHz India Node Online', '', 'FEATURE', 'High-clock AMD 4.3GHz game node is online at fp.volyxhost.com with full Pterodactyl panel access, file manager, backups, subdomains, and plugin manager.', 'Today');
+  }
+
+  // Seed default plans if empty
+  const planCount = db.prepare('SELECT COUNT(*) AS c FROM plans').get().c;
+  if (planCount === 0) {
+    const insPlan = db.prepare(`
+      INSERT INTO plans (name, description, badge, ram_mb, cpu_pct, disk_mb, backup_slots, allocation_slots, create_cost, hourly_cost, sort_order, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `);
+    insPlan.run('Starter 2GB', 'Lightweight plan for small friend worlds or Discord bots.', 'BUDGET', 2048, 100, 5120, 1, 0, 100, 2, 1);
+    insPlan.run('Standard 4GB', 'Balanced 4 GB RAM, 2 Core CPU & 10 GB NVMe for Paper/Spigot SMPs.', 'POPULAR', 4096, 200, 10240, 1, 0, 200, 5, 2);
+    insPlan.run('Pro 8GB', 'High-memory 8 GB RAM & 4 Core CPU for modded Forge/Fabric packs.', 'PRO', 8192, 400, 20480, 2, 1, 400, 10, 3);
   }
 
   // Seed default shortlink provider if empty

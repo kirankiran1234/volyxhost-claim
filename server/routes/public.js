@@ -9,6 +9,7 @@ router.get('/overview', (req, res) => {
   const nodes = db.prepare('SELECT ptero_node_id, name, display_name, subtitle, country_code, region_label, memory, memory_allocated, disk, disk_allocated, maintenance, enabled FROM nodes_cache WHERE enabled = 1').all();
   const locations = new Set(nodes.map((n) => n.country_code || n.location_short)).size;
   const changelog = db.prepare('SELECT * FROM changelog ORDER BY id DESC LIMIT 10').all();
+  const plans = db.prepare('SELECT id, name, description, badge, ram_mb, cpu_pct, disk_mb, create_cost, hourly_cost FROM plans WHERE enabled = 1 ORDER BY sort_order ASC, id ASC').all();
 
   let memAllocated = 0;
   let memTotal = 0;
@@ -47,6 +48,7 @@ router.get('/overview', (req, res) => {
       players_online: 0,
     },
     nodes,
+    plans,
     changelog,
   });
 });

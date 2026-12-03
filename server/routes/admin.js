@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db, getAllSettings, setSetting, addCredits } from '../db.js';
 import { requireAuth, requireAdmin } from '../auth.js';
 import { testAndSyncCatalog } from '../ptero.js';
+import { runHourlyBillingPass } from '../billing.js';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -23,6 +24,7 @@ router.get('/dashboard', (req, res) => {
     FROM users u ORDER BY u.id DESC
   `).all();
 
+  const plans = db.prepare('SELECT * FROM plans ORDER BY sort_order ASC, id ASC').all();
   const nodes = db.prepare('SELECT * FROM nodes_cache ORDER BY ptero_node_id ASC').all();
   const eggs = db.prepare('SELECT * FROM eggs_cache ORDER BY category ASC, name ASC').all();
   const coupons = db.prepare('SELECT * FROM coupons ORDER BY created_at DESC').all();
@@ -47,7 +49,7 @@ router.get('/dashboard', (req, res) => {
     ORDER BY s.id DESC
   `).all();
 
-  res.json({ settings: maskedSettings, users, nodes, eggs, coupons, shortlinks, changelog, tickets, servers });
+  res.json({ settings: maskedSettings, plans, users, nodes, eggs, coupons, shortlinks, changelog, tickets, servers });
 });
 
 router.post('/settings', (req, res) => {
@@ -193,6 +195,72 @@ router.post('/changelog', (req, res) => {
 router.delete('/changelog/:id', (req, res) => {
   db.prepare('DELETE FROM changelog WHERE id = ?').run(req.params.id);
   res.json({ ok: true });
+});
+
+router.post('/plans', (req, res) => {
+  const { name, description, badge, ram_mb, cpu_pct, disk_mb, backup_slots, allocation_slots, create_cost, hourly_cost, sort_order, enabled } = req.body;
+  if (!name || Number(ram_mb) < 256 || Number(cpu_pct) < 25 || Number(disk_mb) < 512) {
+    return res.status(400).json({ error: 'Valid plan name, RAM, CPU, and Disk are required' });
+  }
+  const info = db.prepare(`
+    INSERT INTO plans (name, description, badge, ram_mb, cpu_pct, disk_mb, backup_slots, allocation_slots, create_cost, hourly_cost, sort_order, enabled)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    String(name).trim(),
+    String(description || '').trim(),
+    String(badge || '').trim().toUpperCase(),
+    Number(ram_mb),
+    Number(cpu_pct),
+    Number(disk_mb),
+    Number(backup_slots || 0),
+    Number(allocation_slots || 0),
+    Number(create_cost || 0),
+    Number(hourly_cost || 0),
+    Number(sort_order || 0),
+    enabled === false ? 0 : 1
+  );
+  res.json({ id: Number(info.lastInsertRowid) });
+});
+
+router.patch('/plans/:id', (req, res) => {
+  const existing = db.prepare('SELECT * FROM plans WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Plan not found' });
+  const p = { ...existing, ...req.body };
+  db.prepare(`
+    UPDATE plans SET
+      name = ?, description = ?, badge = ?, ram_mb = ?, cpu_pct = ?, disk_mb = ?,
+      backup_slots = ?, allocation_slots = ?, create_cost = ?, hourly_cost = ?, sort_order = ?, enabled = ?
+    WHERE id = ?
+  `).run(
+    String(p.name).trim(),
+    String(p.description || '').trim(),
+    String(p.badge || '').trim().toUpperCase(),
+    Number(p.ram_mb),
+    Number(p.cpu_pct),
+    Number(p.disk_mb),
+    Number(p.backup_slots || 0),
+    Number(p.allocation_slots || 0),
+    Number(p.create_cost || 0),
+    Number(p.hourly_cost || 0),
+    Number(p.sort_order || 0),
+    p.enabled ? 1 : 0,
+    req.params.id
+  );
+  res.json({ ok: true });
+});
+
+router.delete('/plans/:id', (req, res) => {
+  db.prepare('DELETE FROM plans WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+router.post('/billing/run', async (req, res) => {
+  try {
+    const result = await runHourlyBillingPass();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 router.post('/tickets/:id/reply', (req, res) => {

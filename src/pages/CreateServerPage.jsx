@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Info, Search, CheckCircle2, Box } from 'lucide-react';
+import { ArrowLeft, Info, Search, CheckCircle2, Box, Cpu, MemoryStick, HardDrive, Coins, Clock } from 'lucide-react';
 import { api, fmtGiB } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -18,18 +18,15 @@ export default function CreateServerPage() {
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
-  const [catalog, setCatalog] = useState({ nodes: [], eggs: [], ceilings: { max_ram_mb: 16384, max_cpu_pct: 200, max_disk_mb: 30720 } });
+  const [catalog, setCatalog] = useState({ nodes: [], eggs: [], plans: [] });
   const [loading, setLoading] = useState(true);
 
   const [name, setName] = useState('');
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [selectedEggId, setSelectedEggId] = useState(null);
+  const [selectedPlanId, setSelectedPlanId] = useState(null);
   const [category, setCategory] = useState('All Categories');
   const [eggSearch, setEggSearch] = useState('');
-
-  const [ramGb, setRamGb] = useState(4);
-  const [cpuPct, setCpuPct] = useState(200);
-  const [diskGb, setDiskGb] = useState(10);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,23 +38,14 @@ export default function CreateServerPage() {
         const firstActive = (d.nodes || []).find((n) => !n.maintenance);
         if (firstActive) setSelectedNodeId(firstActive.ptero_node_id);
         if ((d.eggs || []).length > 0) setSelectedEggId(d.eggs[0].ptero_egg_id);
+        if ((d.plans || []).length > 0) {
+          const pop = d.plans.find((p) => p.badge === 'POPULAR') || d.plans[0];
+          setSelectedPlanId(pop.id);
+        }
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
-
-  const usage = user?.usage || { ram_mb: 0, cpu_pct: 0, disk_mb: 0, slots: 0 };
-  const availRamGb = Math.max(0, ((user?.ram_mb || 0) - usage.ram_mb) / 1024);
-  const availCpuPct = Math.max(0, (user?.cpu_pct || 0) - usage.cpu_pct);
-  const availDiskGb = Math.max(0, ((user?.disk_mb || 0) - usage.disk_mb) / 1024);
-
-  useEffect(() => {
-    if (user) {
-      setRamGb(Math.min(4, Math.max(0.5, Math.floor(availRamGb * 2) / 2)));
-      setCpuPct(Math.min(200, Math.max(50, availCpuPct)));
-      setDiskGb(Math.min(10, Math.max(1, Math.floor(availDiskGb))));
-    }
-  }, [user?.id]);
 
   const categories = useMemo(() => {
     const set = new Set((catalog.eggs || []).map((e) => e.category || 'Game Servers'));
@@ -75,20 +63,22 @@ export default function CreateServerPage() {
     });
   }, [catalog.eggs, category, eggSearch]);
 
-  const useMax = () => {
-    const maxRam = Math.min(availRamGb, (catalog.ceilings?.max_ram_mb || 16384) / 1024);
-    const maxCpu = Math.min(availCpuPct, catalog.ceilings?.max_cpu_pct || 200);
-    const maxDisk = Math.min(availDiskGb, (catalog.ceilings?.max_disk_mb || 30720) / 1024);
-    setRamGb(Number(maxRam.toFixed(2)));
-    setCpuPct(Math.round(maxCpu));
-    setDiskGb(Number(maxDisk.toFixed(2)));
-  };
+  const selectedPlan = (catalog.plans || []).find((p) => p.id === selectedPlanId) || null;
+  const userCoins = Number(user?.credits || 0);
+  const afterCoins = selectedPlan ? userCoins - Number(selectedPlan.create_cost || 0) : userCoins;
+  const estHours = selectedPlan && selectedPlan.hourly_cost > 0 && afterCoins > 0
+    ? Math.floor(afterCoins / selectedPlan.hourly_cost)
+    : null;
 
   const handleCreate = async (e) => {
     e.preventDefault();
     setError('');
     if (!name.trim()) {
       setError('Please enter a Server Name at the top');
+      return;
+    }
+    if (!selectedPlanId) {
+      setError('Please select a server plan');
       return;
     }
     setBusy(true);
@@ -99,9 +89,7 @@ export default function CreateServerPage() {
           name: name.trim(),
           node_id: selectedNodeId,
           egg_id: selectedEggId,
-          ram_mb: Math.round(Number(ramGb) * 1024),
-          cpu_pct: Math.round(Number(cpuPct)),
-          disk_mb: Math.round(Number(diskGb) * 1024),
+          plan_id: selectedPlanId,
         },
       });
       await refreshMe();
@@ -124,7 +112,7 @@ export default function CreateServerPage() {
         {[
           [1, 'Location'],
           [2, 'Server Image'],
-          [3, 'Resources'],
+          [3, 'Select Plan'],
         ].map(([num, label], idx) => (
           <React.Fragment key={num}>
             <button
@@ -169,7 +157,7 @@ export default function CreateServerPage() {
       )}
 
       {loading ? (
-        <div className="vx-card p-10 text-center text-sm text-zinc-400">Loading locations &amp; images from fp.volyxhost.com...</div>
+        <div className="vx-card p-10 text-center text-sm text-zinc-400">Loading locations, images &amp; plans...</div>
       ) : (
         <form onSubmit={handleCreate}>
           {step === 1 && (
@@ -177,7 +165,7 @@ export default function CreateServerPage() {
               <div className="text-xs font-semibold text-zinc-300">Location</div>
               {catalog.nodes.length === 0 ? (
                 <div className="vx-card p-6 text-xs text-amber-300">
-                  No nodes synced yet. An admin needs to add the fp.volyxhost.com API key and click <strong>Sync Panel</strong> in Admin → Panel &amp; Nodes.
+                  No nodes synced yet. An admin needs to sync nodes in Admin → Panel &amp; Nodes.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -194,8 +182,8 @@ export default function CreateServerPage() {
                           disabled
                             ? 'bg-white/[0.02] border-white/5 opacity-60 cursor-not-allowed'
                             : selected
-                            ? 'bg-white/[0.08] border-white/60 ring-1 ring-white/30'
-                            : 'bg-[#101217] border-white/10 hover:border-white/25'
+                            ? 'bg-indigo-500/10 border-indigo-400/60 ring-1 ring-indigo-400/40'
+                            : 'bg-[#10121a] border-white/10 hover:border-white/25'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -273,38 +261,32 @@ export default function CreateServerPage() {
                 </div>
               </div>
 
-              {filteredEggs.length === 0 ? (
-                <div className="vx-card p-6 text-xs text-amber-300">
-                  No server images synced yet. Sync eggs from Admin → Panel &amp; Nodes.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {filteredEggs.map((egg) => {
-                    const selected = selectedEggId === egg.ptero_egg_id;
-                    return (
-                      <button
-                        type="button"
-                        key={egg.ptero_egg_id}
-                        onClick={() => setSelectedEggId(egg.ptero_egg_id)}
-                        className={`text-left p-4 rounded-xl border transition flex items-start gap-3 ${
-                          selected
-                            ? 'bg-white/[0.08] border-white/60 ring-1 ring-white/30'
-                            : 'bg-[#101217] border-white/10 hover:border-white/25'
-                        }`}
-                      >
-                        <div className="w-9 h-9 rounded-lg bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center shrink-0">
-                          <Box className="w-4 h-4 text-indigo-300" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold text-white truncate">{egg.name}</div>
-                          <div className="text-[11px] text-zinc-400">{egg.nest_name} · {egg.category}</div>
-                        </div>
-                        {selected && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filteredEggs.map((egg) => {
+                  const selected = selectedEggId === egg.ptero_egg_id;
+                  return (
+                    <button
+                      type="button"
+                      key={egg.ptero_egg_id}
+                      onClick={() => setSelectedEggId(egg.ptero_egg_id)}
+                      className={`text-left p-4 rounded-xl border transition flex items-start gap-3 ${
+                        selected
+                          ? 'bg-indigo-500/10 border-indigo-400/60 ring-1 ring-indigo-400/40'
+                          : 'bg-[#10121a] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="w-9 h-9 rounded-lg bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center shrink-0">
+                        <Box className="w-4 h-4 text-indigo-300" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold text-white truncate">{egg.name}</div>
+                        <div className="text-[11px] text-zinc-400">{egg.nest_name} · {egg.category}</div>
+                      </div>
+                      {selected && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
 
               <div className="flex justify-between pt-2">
                 <button type="button" onClick={() => setStep(1)} className="vx-btn-outline text-xs py-2.5 px-5">
@@ -316,7 +298,7 @@ export default function CreateServerPage() {
                   onClick={() => setStep(3)}
                   className="vx-btn-primary text-xs py-2.5 px-6"
                 >
-                  Next: Resources
+                  Next: Select Plan
                 </button>
               </div>
             </div>
@@ -324,92 +306,95 @@ export default function CreateServerPage() {
 
           {step === 3 && (
             <div className="space-y-6">
-              <div className="grid lg:grid-cols-3 gap-4">
-                {/* Assign resources */}
-                <div className="vx-card p-5 space-y-4">
-                  <h3 className="text-sm font-bold text-white">Assign resources</h3>
-                  <div>
-                    <label className="block text-xs text-zinc-300 mb-1">RAM (GB)</label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0.5"
-                      className="vx-input text-sm"
-                      value={ramGb}
-                      onChange={(e) => setRamGb(Number(e.target.value))}
-                    />
-                    <div className="text-[11px] text-zinc-500 mt-1">Available: {availRamGb.toFixed(2)} GB</div>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-zinc-300 mb-1">CPU (%)</label>
-                    <input
-                      type="number"
-                      step="25"
-                      min="50"
-                      className="vx-input text-sm"
-                      value={cpuPct}
-                      onChange={(e) => setCpuPct(Number(e.target.value))}
-                    />
-                    <div className="text-[11px] text-zinc-500 mt-1">Available: {availCpuPct}%</div>
-                  </div>
-                  <div>
-                    <label className="block text-xs text-zinc-300 mb-1">Disk (GB)</label>
-                    <input
-                      type="number"
-                      step="1"
-                      min="1"
-                      className="vx-input text-sm"
-                      value={diskGb}
-                      onChange={(e) => setDiskGb(Number(e.target.value))}
-                    />
-                    <div className="text-[11px] text-zinc-500 mt-1">Available: {availDiskGb.toFixed(2)} GB</div>
-                  </div>
-                  <button type="button" onClick={useMax} className="vx-btn-outline w-full text-xs py-2">
-                    Use max resources
-                  </button>
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {(catalog.plans || []).map((plan) => {
+                  const selected = selectedPlanId === plan.id;
+                  const canAfford = userCoins >= plan.create_cost;
+                  return (
+                    <button
+                      type="button"
+                      key={plan.id}
+                      onClick={() => setSelectedPlanId(plan.id)}
+                      className={`text-left p-5 rounded-2xl border transition flex flex-col justify-between gap-4 ${
+                        selected
+                          ? 'bg-gradient-to-b from-indigo-500/15 to-violet-500/5 border-indigo-400/70 ring-1 ring-indigo-400/40'
+                          : 'bg-[#10121a] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className="text-base font-bold text-white">{plan.name}</span>
+                          {plan.badge && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                              {plan.badge}
+                            </span>
+                          )}
+                        </div>
+                        {plan.description && (
+                          <p className="text-xs text-zinc-400 mb-4 leading-relaxed">{plan.description}</p>
+                        )}
+                        <div className="space-y-2 text-xs text-zinc-200">
+                          <div className="flex items-center justify-between py-1.5 border-b border-white/5">
+                            <span className="text-zinc-400 flex items-center gap-1.5"><MemoryStick className="w-3.5 h-3.5 text-indigo-400" /> RAM</span>
+                            <span className="font-semibold">{fmtGiB(plan.ram_mb)} GB</span>
+                          </div>
+                          <div className="flex items-center justify-between py-1.5 border-b border-white/5">
+                            <span className="text-zinc-400 flex items-center gap-1.5"><Cpu className="w-3.5 h-3.5 text-emerald-400" /> CPU</span>
+                            <span className="font-semibold">{(plan.cpu_pct / 100).toFixed(1)} Core(s) ({plan.cpu_pct}%)</span>
+                          </div>
+                          <div className="flex items-center justify-between py-1.5 border-b border-white/5">
+                            <span className="text-zinc-400 flex items-center gap-1.5"><HardDrive className="w-3.5 h-3.5 text-amber-400" /> Disk</span>
+                            <span className="font-semibold">{fmtGiB(plan.disk_mb)} GB NVMe</span>
+                          </div>
+                        </div>
+                      </div>
 
-                {/* Available on your account */}
-                <div className="vx-card p-5 space-y-3 h-fit">
-                  <h3 className="text-sm font-bold text-white">Available on your account</h3>
-                  <div className="flex justify-between text-xs py-2 border-b border-white/5">
-                    <span className="text-zinc-400">RAM</span>
-                    <span className="font-semibold text-white">{availRamGb.toFixed(2)} GB</span>
-                  </div>
-                  <div className="flex justify-between text-xs py-2 border-b border-white/5">
-                    <span className="text-zinc-400">CPU</span>
-                    <span className="font-semibold text-white">{availCpuPct}%</span>
-                  </div>
-                  <div className="flex justify-between text-xs py-2">
-                    <span className="text-zinc-400">Disk</span>
-                    <span className="font-semibold text-white">{availDiskGb.toFixed(2)} GB</span>
-                  </div>
-                </div>
-
-                {/* After creating this server */}
-                <div className="vx-card p-5 space-y-3 h-fit">
-                  <h3 className="text-sm font-bold text-white">After creating this server</h3>
-                  <div className="flex justify-between text-xs py-2 border-b border-white/5">
-                    <span className="text-zinc-400">RAM remaining</span>
-                    <span className="font-semibold text-white">{Math.max(0, availRamGb - Number(ramGb || 0)).toFixed(2)} GB</span>
-                  </div>
-                  <div className="flex justify-between text-xs py-2 border-b border-white/5">
-                    <span className="text-zinc-400">CPU remaining</span>
-                    <span className="font-semibold text-white">{Math.max(0, availCpuPct - Number(cpuPct || 0))}%</span>
-                  </div>
-                  <div className="flex justify-between text-xs py-2">
-                    <span className="text-zinc-400">Disk remaining</span>
-                    <span className="font-semibold text-white">{Math.max(0, availDiskGb - Number(diskGb || 0)).toFixed(2)} GB</span>
-                  </div>
-                </div>
+                      <div className="pt-2 border-t border-white/10 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400 flex items-center gap-1"><Coins className="w-3.5 h-3.5 text-amber-400" /> Create Cost</span>
+                          <span className={`font-bold ${canAfford ? 'text-white' : 'text-rose-400'}`}>{plan.create_cost} Coins</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400 flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-indigo-400" /> Hourly Billing</span>
+                          <span className="font-bold text-amber-300">{plan.hourly_cost} Coins / hr</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
+
+              {selectedPlan && (
+                <div className="vx-card p-5 grid sm:grid-cols-4 gap-4 text-xs">
+                  <div>
+                    <div className="text-zinc-400">Your Balance</div>
+                    <div className="text-base font-bold text-white mt-0.5">{userCoins.toFixed(2)} Coins</div>
+                  </div>
+                  <div>
+                    <div className="text-zinc-400">Creation Cost ({selectedPlan.name})</div>
+                    <div className="text-base font-bold text-amber-300 mt-0.5">-{selectedPlan.create_cost} Coins</div>
+                  </div>
+                  <div>
+                    <div className="text-zinc-400">Balance After Create</div>
+                    <div className={`text-base font-bold mt-0.5 ${afterCoins >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {afterCoins.toFixed(2)} Coins
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-zinc-400">Hourly Burn / Runtime</div>
+                    <div className="text-base font-bold text-white mt-0.5">
+                      {selectedPlan.hourly_cost} Coins/hr {estHours !== null ? `(~${estHours}h)` : ''}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="flex justify-between">
                 <button type="button" onClick={() => setStep(2)} className="vx-btn-outline text-xs py-2.5 px-5">
                   Back
                 </button>
-                <button type="submit" disabled={busy} className="vx-btn-primary text-xs py-2.5 px-8">
-                  {busy ? 'Creating on fp.volyxhost.com...' : 'Create'}
+                <button type="submit" disabled={busy || !selectedPlan || afterCoins < 0} className="vx-btn-primary text-xs py-2.5 px-8">
+                  {busy ? 'Creating on fp.volyxhost.com...' : afterCoins < 0 ? 'Not enough Coins' : `Create Server (${selectedPlan?.create_cost || 0} Coins)`}
                 </button>
               </div>
             </div>

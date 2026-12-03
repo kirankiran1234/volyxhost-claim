@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Home, Server, KeyRound, LifeBuoy, Wrench, Wallet, Clock, Link2, Users,
-  MessageSquare, ShoppingBag, Shield, Bell, LogOut, ChevronDown, Globe, Coins, ExternalLink, Menu, X
+  MessageSquare, ShoppingBag, Shield, Bell, LogOut, ChevronDown, Globe, Coins,
+  ExternalLink, Menu, X, PlusCircle, Flame
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../api.js';
@@ -17,9 +18,12 @@ export default function DashboardShell({ children }) {
 
   useEffect(() => {
     api('/api/servers').then((d) => setServers(d.servers || [])).catch(() => {});
-  }, [user?.usage?.slots]);
+  }, [user?.usage?.slots, user?.credits]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const hourlyBurn = servers
+    .filter((s) => s.status === 'active')
+    .reduce((acc, s) => acc + Number(s.hourly_cost || 0), 0);
 
   const markRead = async () => {
     setShowNotif((v) => !v);
@@ -31,174 +35,165 @@ export default function DashboardShell({ children }) {
   };
 
   const navItemClass = ({ isActive }) =>
-    `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition ${
-      isActive ? 'bg-white/10 text-white' : 'text-zinc-400 hover:text-white hover:bg-white/5'
+    `group flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium transition-all ${
+      isActive
+        ? 'bg-gradient-to-r from-indigo-500/20 via-indigo-500/10 to-transparent text-white border border-indigo-400/25 shadow-[inset_2px_0_0_#818cf8]'
+        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] border border-transparent'
     }`;
 
   const sidebarContent = (
-    <div className="flex flex-col h-full">
-      {/* Top User + Notification Row */}
-      <div className="p-3 border-b border-white/10 flex items-center justify-between gap-2 relative">
-        <button
-          type="button"
-          onClick={markRead}
-          className="relative p-2 rounded-lg hover:bg-white/10 text-zinc-300"
-          title="Notifications"
+    <div className="flex flex-col h-full bg-gradient-to-b from-[#0b0d14] to-[#07080c]">
+      {/* Quick Server Selector & Deploy Button */}
+      <div className="p-3 border-b border-white/[0.07] space-y-2.5">
+        <Link
+          to="/server/new"
+          onClick={() => setMobileOpen(false)}
+          className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-400 hover:to-violet-400 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-500/20 transition"
         >
-          <Bell className="w-4 h-4" />
-          {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center">
-              {unreadCount}
-            </span>
-          )}
-        </button>
+          <PlusCircle className="w-3.5 h-3.5" /> Create New Server
+        </Link>
 
-        <button
-          type="button"
-          onClick={() => { setShowUserMenu((v) => !v); setShowNotif(false); }}
-          className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/5 flex-1 min-w-0 text-left"
-        >
-          <div className="w-7 h-7 rounded-full bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-xs font-bold text-indigo-300 shrink-0">
-            {(user?.username || 'U').slice(0, 2).toUpperCase()}
+        <div>
+          <div className="flex items-center justify-between text-[11px] text-zinc-400 mb-1 px-0.5">
+            <span className="font-medium text-zinc-300">Quick Panel Jump</span>
+            <span>{servers.length} active</span>
           </div>
-          <span className="text-sm font-medium text-white truncate">{user?.username}</span>
-          <ChevronDown className="w-3.5 h-3.5 text-zinc-400 ml-auto shrink-0" />
-        </button>
-
-        {showNotif && (
-          <div className="absolute left-3 right-3 top-14 z-40 vx-card p-3 shadow-2xl max-h-72 overflow-y-auto">
-            <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">Notifications</div>
-            {notifications.length === 0 ? (
-              <div className="text-xs text-zinc-500 py-2">No notifications yet.</div>
-            ) : (
-              <div className="space-y-2">
-                {notifications.map((n) => (
-                  <div key={n.id} className="p-2 rounded-lg bg-white/5 border border-white/5">
-                    <div className="text-xs font-semibold text-white">{n.title}</div>
-                    <div className="text-xs text-zinc-400 mt-0.5">{n.body}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {showUserMenu && (
-          <div className="absolute left-3 right-3 top-14 z-40 vx-card p-2 shadow-2xl space-y-1">
-            <div className="px-2.5 py-1.5 text-xs text-zinc-400 truncate border-b border-white/10">{user?.email}</div>
-            <Link to="/profile" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm text-zinc-200 hover:bg-white/10">
-              <KeyRound className="w-4 h-4" /> Credentials
-            </Link>
-            {user?.role === 'admin' && (
-              <Link to="/admin" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm text-amber-300 hover:bg-white/10">
-                <Shield className="w-4 h-4" /> Admin Panel
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={async () => { await logout(); navigate('/auth'); }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm text-rose-400 hover:bg-white/10"
-            >
-              <LogOut className="w-4 h-4" /> Logout
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Manage a server quick selector */}
-      <div className="p-3 border-b border-white/10">
-        <div className="text-xs font-semibold text-zinc-200">Manage a server</div>
-        <div className="text-[11px] text-zinc-500 mb-2">Select one of your servers below.</div>
-        <select
-          className="vx-input text-xs py-1.5"
-          defaultValue=""
-          onChange={(e) => {
-            if (e.target.value) {
-              window.open(`${panelUrl.replace(/\/+$/, '')}/server/${e.target.value}`, '_blank');
-              e.target.value = '';
-            }
-          }}
-        >
-          <option value="" disabled>Select a server...</option>
-          {servers.map((s) => (
-            <option key={s.id} value={s.ptero_identifier || ''}>
-              {s.name} ({s.ip_address}:{s.port})
-            </option>
-          ))}
-        </select>
+          <select
+            className="vx-input text-xs py-1.5 bg-[#07090e]"
+            defaultValue=""
+            onChange={(e) => {
+              if (e.target.value) {
+                window.open(`${panelUrl.replace(/\/+$/, '')}/server/${e.target.value}`, '_blank');
+                e.target.value = '';
+              }
+            }}
+          >
+            <option value="" disabled>Open server console...</option>
+            {servers.map((s) => (
+              <option key={s.id} value={s.ptero_identifier || ''}>
+                {s.name} ({s.ip_address}:{s.port})
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Navigation links */}
-      <nav className="flex-1 overflow-y-auto p-3 space-y-5">
-        <div>
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+        <div className="space-y-1">
           <NavLink to="/dashboard" onClick={() => setMobileOpen(false)} className={navItemClass}>
-            <Home className="w-4 h-4" /> Home
+            <Home className="w-4 h-4 shrink-0" /> Home
           </NavLink>
         </div>
 
         <div>
-          <div className="px-3 mb-1.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">HOSTING</div>
-          <div className="space-y-1">
+          <div className="px-3 mb-1.5 text-[10px] font-bold tracking-[0.14em] text-zinc-500 uppercase">HOSTING</div>
+          <div className="space-y-0.5">
             <NavLink to="/servers" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <Server className="w-4 h-4" /> Servers
+              <Server className="w-4 h-4 shrink-0" /> Servers
             </NavLink>
             <NavLink to="/profile" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <KeyRound className="w-4 h-4" /> Credentials
+              <KeyRound className="w-4 h-4 shrink-0" /> Credentials
             </NavLink>
             <NavLink to="/tickets" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <LifeBuoy className="w-4 h-4" /> Support
+              <LifeBuoy className="w-4 h-4 shrink-0" /> Support
             </NavLink>
             <NavLink to="/crash-helper" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <Wrench className="w-4 h-4" /> Crash Helper
+              <Wrench className="w-4 h-4 shrink-0" /> Crash Helper
             </NavLink>
           </div>
         </div>
 
         <div>
-          <div className="px-3 mb-1.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">ECONOMY</div>
-          <div className="space-y-1">
+          <div className="px-3 mb-1.5 text-[10px] font-bold tracking-[0.14em] text-zinc-500 uppercase">ECONOMY</div>
+          <div className="space-y-0.5">
             <NavLink to="/wallet" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <Wallet className="w-4 h-4" /> Wallet
+              <Wallet className="w-4 h-4 shrink-0" /> Wallet
             </NavLink>
             <NavLink to="/afk" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <Clock className="w-4 h-4" /> AFK Page
+              <Clock className="w-4 h-4 shrink-0" /> AFK Page
             </NavLink>
             <NavLink to="/shortlinks" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <Link2 className="w-4 h-4" /> ShortLinks
+              <Link2 className="w-4 h-4 shrink-0" /> ShortLinks
             </NavLink>
             <NavLink to="/referrals" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <Users className="w-4 h-4" /> Referrals
+              <Users className="w-4 h-4 shrink-0" /> Referrals
             </NavLink>
             <NavLink to="/chatearn" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <MessageSquare className="w-4 h-4" /> Chat &amp; Earn
+              <MessageSquare className="w-4 h-4 shrink-0" /> Chat &amp; Earn
             </NavLink>
             <NavLink to="/store" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <ShoppingBag className="w-4 h-4" /> Store
+              <ShoppingBag className="w-4 h-4 shrink-0" /> Store
             </NavLink>
           </div>
         </div>
 
         {user?.role === 'admin' && (
           <div>
-            <div className="px-3 mb-1.5 text-[11px] font-semibold tracking-wider text-amber-400/80 uppercase">ADMIN</div>
+            <div className="px-3 mb-1.5 text-[10px] font-bold tracking-[0.14em] text-amber-400/80 uppercase">ADMIN</div>
             <NavLink to="/admin" onClick={() => setMobileOpen(false)} className={navItemClass}>
-              <Shield className="w-4 h-4 text-amber-400" /> Admin Panel
+              <Shield className="w-4 h-4 text-amber-400 shrink-0" /> Admin Panel
             </NavLink>
           </div>
         )}
       </nav>
 
-      <div className="p-3 border-t border-white/10 text-[11px] text-zinc-500">
-        <div className="font-semibold text-zinc-300">VolyxHost Free Panel</div>
-        <div>© 2026 VolyxHost Hosting</div>
+      {/* Bottom User & Burn Rate Card */}
+      <div className="p-3 border-t border-white/[0.07] bg-black/25 space-y-2 relative">
+        {hourlyBurn > 0 && (
+          <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-between text-[11px]">
+            <span className="text-amber-200/80 flex items-center gap-1"><Flame className="w-3 h-3 text-amber-400" /> Hourly burn</span>
+            <span className="font-bold text-amber-300">{hourlyBurn} Coins/hr</span>
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => { setShowUserMenu((v) => !v); setShowNotif(false); }}
+            className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-white/[0.05] flex-1 min-w-0 text-left transition"
+          >
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500/30 to-violet-500/30 border border-indigo-400/30 flex items-center justify-center text-xs font-bold text-indigo-200 shrink-0">
+              {(user?.username || 'U').slice(0, 2).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-white truncate">{user?.username}</div>
+              <div className="text-[10px] text-zinc-400 uppercase tracking-wider">{user?.role === 'admin' ? 'Administrator' : 'Free Member'}</div>
+            </div>
+            <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => { await logout(); navigate('/auth'); }}
+            className="p-2 rounded-xl hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 transition"
+            title="Logout"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+
+        {showUserMenu && (
+          <div className="absolute left-3 right-3 bottom-16 z-40 vx-card p-2 shadow-2xl space-y-1">
+            <div className="px-2.5 py-1.5 text-[11px] text-zinc-400 truncate border-b border-white/10">{user?.email}</div>
+            <Link to="/profile" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-200 hover:bg-white/10">
+              <KeyRound className="w-3.5 h-3.5" /> Credentials
+            </Link>
+            {user?.role === 'admin' && (
+              <Link to="/admin" onClick={() => setShowUserMenu(false)} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-amber-300 hover:bg-white/10">
+                <Shield className="w-3.5 h-3.5" /> Admin Panel
+              </Link>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#090a0d] text-zinc-100 flex flex-col">
+    <div className="min-h-screen bg-[#07080c] text-zinc-100 flex flex-col">
       {/* Top Navbar */}
-      <header className="h-14 border-b border-white/10 bg-[#0c0e13]/95 backdrop-blur sticky top-0 z-30 px-4 flex items-center justify-between">
+      <header className="h-14 border-b border-white/[0.08] bg-[#0a0c12]/95 backdrop-blur-md sticky top-0 z-30 px-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -212,42 +207,71 @@ export default function DashboardShell({ children }) {
           </Link>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-zinc-300">
-            🇬🇧 EN
-          </span>
-          <Link to="/" className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-zinc-200 hover:bg-white/10">
-            <Globe className="w-3.5 h-3.5" /> Website
+        <div className="flex items-center gap-2 sm:gap-2.5 relative">
+          <button
+            type="button"
+            onClick={markRead}
+            className="relative p-2 rounded-xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] text-zinc-300 transition"
+            title="Notifications"
+          >
+            <Bell className="w-4 h-4" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+
+          {showNotif && (
+            <div className="absolute right-0 top-12 w-80 z-50 vx-card p-3 shadow-2xl max-h-80 overflow-y-auto">
+              <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">Notifications</div>
+              {notifications.length === 0 ? (
+                <div className="text-xs text-zinc-500 py-2">No notifications yet.</div>
+              ) : (
+                <div className="space-y-2">
+                  {notifications.map((n) => (
+                    <div key={n.id} className="p-2.5 rounded-lg bg-white/5 border border-white/5">
+                      <div className="text-xs font-semibold text-white">{n.title}</div>
+                      <div className="text-xs text-zinc-400 mt-0.5">{n.body}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <Link to="/" className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-zinc-200 hover:bg-white/[0.09] transition">
+            <Globe className="w-3.5 h-3.5 text-zinc-400" /> Website
           </Link>
           <a
             href={panelUrl}
             target="_blank"
             rel="noreferrer"
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-zinc-200 hover:bg-white/10"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-zinc-200 hover:bg-white/[0.09] transition"
           >
-            Panel <ExternalLink className="w-3 h-3" />
+            Panel <ExternalLink className="w-3 h-3 text-zinc-400" />
           </a>
           <Link
             to="/wallet"
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/5 border border-white/15 text-xs font-semibold text-white hover:bg-white/10"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/15 to-amber-600/10 border border-amber-400/30 text-xs font-bold text-amber-200 hover:border-amber-400/50 transition"
           >
             <Coins className="w-3.5 h-3.5 text-amber-400" />
-            {Number(user?.credits || 0).toFixed(2)} Credits
+            {Number(user?.credits || 0).toFixed(2)} Coins
           </Link>
         </div>
       </header>
 
       <div className="flex flex-1 min-h-0">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:block w-60 shrink-0 border-r border-white/10 bg-[#0b0d12]">
+        <aside className="hidden lg:block w-64 shrink-0 border-r border-white/[0.08]">
           <div className="sticky top-14 h-[calc(100vh-3.5rem)]">{sidebarContent}</div>
         </aside>
 
         {/* Mobile Drawer */}
         {mobileOpen && (
           <div className="lg:hidden fixed inset-0 top-14 z-40 flex">
-            <div className="w-64 bg-[#0b0d12] border-r border-white/10 h-full">{sidebarContent}</div>
-            <div className="flex-1 bg-black/60" onClick={() => setMobileOpen(false)} />
+            <div className="w-64 border-r border-white/10 h-full">{sidebarContent}</div>
+            <div className="flex-1 bg-black/60 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
           </div>
         )}
 
