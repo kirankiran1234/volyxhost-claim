@@ -1,0 +1,54 @@
+import { Router } from 'express';
+import { db, getSetting } from '../db.js';
+
+const router = Router();
+
+router.get('/overview', (req, res) => {
+  const totalUsers = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
+  const activeServers = db.prepare("SELECT COUNT(*) AS c FROM servers WHERE status = 'active'").get().c;
+  const nodes = db.prepare('SELECT ptero_node_id, name, display_name, subtitle, country_code, region_label, memory, memory_allocated, disk, disk_allocated, maintenance, enabled FROM nodes_cache WHERE enabled = 1').all();
+  const locations = new Set(nodes.map((n) => n.country_code || n.location_short)).size;
+  const changelog = db.prepare('SELECT * FROM changelog ORDER BY id DESC LIMIT 10').all();
+
+  let memAllocated = 0;
+  let memTotal = 0;
+  for (const n of nodes) {
+    memAllocated += n.memory_allocated || 0;
+    memTotal += n.memory || 0;
+  }
+  const utilizationPct = memTotal > 0 ? Math.min(100, Math.round((memAllocated / memTotal) * 100)) : 0;
+
+  res.json({
+    site: {
+      name: getSetting('site_name', 'VolyxHost'),
+      subtitle: getSetting('site_subtitle', 'Free Panel'),
+      site_url: getSetting('site_url', 'https://claim.volyxhost.com'),
+      main_website_url: getSetting('main_website_url', 'https://volyxhost.com'),
+      panel_url: getSetting('panel_url', 'https://fp.volyxhost.com'),
+      discord_url: getSetting('discord_url', 'https://discord.gg/volyxhost'),
+      panel_connected: Boolean(getSetting('panel_api_key', '').trim()),
+    },
+    defaults: {
+      ram_gb: Math.round(Number(getSetting('starter_ram_mb', '4096')) / 1024),
+      cpu_pct: Number(getSetting('starter_cpu_pct', '200')),
+      disk_gb: Math.round(Number(getSetting('starter_disk_mb', '10240')) / 1024),
+      max_ram_gb: Math.round(Number(getSetting('max_server_ram_mb', '16384')) / 1024),
+      max_disk_gb: Math.round(Number(getSetting('max_server_disk_mb', '30720')) / 1024),
+      renewal_hours: Number(getSetting('renewal_hours', '48')),
+      renewal_cost: Number(getSetting('renewal_cost_credits', '500')),
+      daily_reward: Number(getSetting('daily_reward_credits', '150')),
+    },
+    stats: {
+      total_users: totalUsers,
+      active_servers: activeServers,
+      nodes_count: nodes.length,
+      locations_count: locations,
+      utilization_pct: utilizationPct,
+      players_online: 0,
+    },
+    nodes,
+    changelog,
+  });
+});
+
+export default router;
