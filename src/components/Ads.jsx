@@ -61,6 +61,25 @@ export function GlobalAds({ allowed }) {
       }
     }
   }, [allowed, ads]);
+
+  // Smartlink: opens in a new tab on a user's click, at most once per interval.
+  const allowedRef = useRef(allowed);
+  allowedRef.current = allowed;
+  const link = ads?.enabled ? ads.slots?.direct_link : null;
+  const everyMs = (ads?.direct_link_every || 30) * 60 * 1000;
+  useEffect(() => {
+    if (!link) return undefined;
+    const onClick = (e) => {
+      if (!allowedRef.current || e.button !== 0) return;
+      const last = Number(localStorage.getItem('vx_sl_at') || 0);
+      if (Date.now() - last < everyMs) return;
+      localStorage.setItem('vx_sl_at', String(Date.now()));
+      window.open(link, '_blank', 'noopener');
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [link, everyMs]);
+
   return null;
 }
 

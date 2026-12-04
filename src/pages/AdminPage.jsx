@@ -7,6 +7,7 @@ const AD_SLOT_INFO = [
   { id: 'popunder', name: 'Popunder', format: 'Adsterra "Popunder"', where: 'Opens a tab behind the site on a click. High earnings, more intrusive.' },
   { id: 'banner_top', name: 'Top Banner', format: 'Adsterra "Banner" 728x90 or 468x60', where: 'Above the page content on every dashboard page. Shrinks to fit phones.' },
   { id: 'banner_bottom', name: 'Bottom Banner', format: 'Adsterra "Banner" 728x90 or 300x250', where: 'Below the page content on every dashboard page (and the landing page when public ads are on).' },
+  { id: 'direct_link', name: 'Smartlink', format: 'Adsterra "Smartlink" (paste the link)', link: true, where: 'Opens the link in a new tab when a user clicks anywhere, at most once per interval below.' },
   { id: 'native', name: 'Native Banner', format: 'Adsterra "Native Banner"', where: 'Row of ad cards at the bottom of every dashboard page (and the landing page when public ads are on).' },
 ];
 
@@ -726,6 +727,31 @@ export default function AdminPage() {
                     </div>
                     <Toggle label={`${slot.name} on/off`} checked={v.on} onChange={(on) => setAdSlot(slot.id, { on })} />
                   </div>
+                  {slot.link ? (
+                    <div className="space-y-2">
+                      <input
+                        type="url"
+                        spellCheck={false}
+                        className="vx-input font-mono text-[11px]"
+                        placeholder="https://..."
+                        value={v.code}
+                        onChange={(e) => setAdSlot(slot.id, { code: e.target.value })}
+                      />
+                      <label className="flex items-center gap-2 text-[11px] text-zinc-400 whitespace-nowrap">
+                        Open at most once every
+                        <input
+                          type="number"
+                          min={1}
+                          max={1440}
+                          className="vx-input text-[11px] py-1"
+                          style={{ width: 72 }}
+                          value={adsForm.direct_link_every ?? 30}
+                          onChange={(e) => setAdsForm({ ...adsForm, direct_link_every: e.target.value })}
+                        />
+                        minutes per user
+                      </label>
+                    </div>
+                  ) : (
                   <textarea
                     rows={5}
                     spellCheck={false}
@@ -734,6 +760,7 @@ export default function AdminPage() {
                     value={v.code}
                     onChange={(e) => setAdSlot(slot.id, { code: e.target.value })}
                   />
+                  )}
                   {v.on && !v.code.trim() && (
                     <div className="text-[11px] text-amber-300">Switched on but no code yet, so nothing will show.</div>
                   )}
