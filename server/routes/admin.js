@@ -3,6 +3,7 @@ import { db, getAllSettings, setSetting, addCredits } from '../db.js';
 import { requireAuth, requireAdmin } from '../auth.js';
 import { testAndSyncCatalog } from '../ptero.js';
 import { runHourlyBillingPass } from '../billing.js';
+import { readAdConfig, writeAdConfig } from '../ads.js';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -19,7 +20,7 @@ router.get('/dashboard', (req, res) => {
   const users = db.prepare(`
     SELECT u.id, u.email, u.username, u.role, u.ptero_user_id, u.credits,
            u.ram_mb, u.cpu_pct, u.disk_mb, u.server_slots, u.backup_slots, u.allocation_slots, u.bypass_slots,
-           u.suspended, u.created_at,
+           u.suspended, u.ad_free, u.created_at,
            (SELECT COUNT(*) FROM servers s WHERE s.user_id = u.id AND s.status = 'active') AS server_count
     FROM users u ORDER BY u.id DESC
   `).all();
@@ -49,7 +50,7 @@ router.get('/dashboard', (req, res) => {
     ORDER BY s.id DESC
   `).all();
 
-  res.json({ settings: maskedSettings, plans, users, nodes, eggs, coupons, shortlinks, changelog, tickets, servers });
+  res.json({ settings: maskedSettings, ads: readAdConfig(), plans, users, nodes, eggs, coupons, shortlinks, changelog, tickets, servers });
 });
 
 router.post('/settings', (req, res) => {
@@ -70,6 +71,15 @@ router.post('/settings', (req, res) => {
     setSetting('panel_api_key', req.body.panel_api_key.trim());
   }
   res.json({ ok: true });
+});
+
+router.post('/ads', (req, res) => {
+  try {
+    writeAdConfig(req.body || {});
+    res.json({ ok: true, ads: readAdConfig() });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 router.post('/ptero/sync', async (req, res) => {
@@ -129,7 +139,7 @@ router.patch('/users/:id', (req, res) => {
   const target = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
   if (!target) return res.status(404).json({ error: 'User not found' });
 
-  const fields = ['ram_mb', 'cpu_pct', 'disk_mb', 'server_slots', 'backup_slots', 'allocation_slots', 'bypass_slots', 'suspended'];
+  const fields = ['ram_mb', 'cpu_pct', 'disk_mb', 'server_slots', 'backup_slots', 'allocation_slots', 'bypass_slots', 'suspended', 'ad_free'];
   const updates = {};
   for (const f of fields) {
     if (req.body[f] !== undefined) updates[f] = Number(req.body[f]);

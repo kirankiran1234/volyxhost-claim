@@ -65,3 +65,15 @@ export function requireAdmin(req, res, next) {
   }
   next();
 }
+
+// Returns the signed-in user for this request, or null. Never rejects.
+export function getOptionalUser(req) {
+  const token = req.cookies?.[COOKIE_NAME];
+  if (!token) return null;
+  try {
+    const payload = jwt.verify(token, getSetting('jwt_secret'));
+    return db.prepare('SELECT id, role, ad_free, suspended FROM users WHERE id = ?').get(payload.uid) || null;
+  } catch {
+    return null;
+  }
+}

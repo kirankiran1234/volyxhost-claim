@@ -247,6 +247,11 @@ for (const [col, def] of [
   }
 }
 
+const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+if (!userCols.has('ad_free')) {
+  db.exec('ALTER TABLE users ADD COLUMN ad_free INTEGER NOT NULL DEFAULT 0;');
+}
+
 export function getSetting(key, fallback = '') {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
   return row ? row.value : fallback;

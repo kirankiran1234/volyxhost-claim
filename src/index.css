@@ -355,3 +355,13 @@ body, h1, h2, h3, .font-display { font-family:'Outfit', ui-sans-serif, system-ui
 .vx-ip[data-shown="true"] > span { filter:none; user-select:text; }
 .vx-ip-btn { width:26px; height:26px; display:inline-flex; align-items:center; justify-content:center; border-radius:.5rem; color:#8a8a8a; border:1px solid transparent; transition:color .15s, background .15s, border-color .15s; }
 .vx-ip-btn:hover { color:#ededed; background:#1e1e1e; border-color:#2c2c2c; }
+
+/* ---------- Ad slots ---------- */
+.vx-ad { margin: 0 auto; width: 100%; max-width: 100%; }
+.vx-ad-label {
+  font-size: 10px; letter-spacing: .12em; text-transform: uppercase;
+  color: #6b6b6b; text-align: center; margin-bottom: 6px;
+}
+.vx-ad-box { display: flex; justify-content: center; overflow: hidden; width: 100%; }
+.vx-ad-box iframe { border: 0; flex-shrink: 0; display: block; background: transparent; color-scheme: dark; }
+.vx-ad[data-empty="true"] .vx-ad-label { display: none; }

@@ -1,5 +1,29 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, Save, Shield, Trash2, Plus, Send, Layers, Play } from 'lucide-react';
+import { RefreshCw, Save, Shield, Trash2, Plus, Send, Layers, Play, Megaphone } from 'lucide-react';
+import { useAds } from '../components/Ads.jsx';
+
+const AD_SLOT_INFO = [
+  { id: 'social_bar', name: 'Social Bar', format: 'Adsterra "Social Bar"', where: 'Floating notice on every dashboard page. Usually the best earner.' },
+  { id: 'popunder', name: 'Popunder', format: 'Adsterra "Popunder"', where: 'Opens a tab behind the site on a click. High earnings, more intrusive.' },
+  { id: 'banner_top', name: 'Top Banner', format: 'Adsterra "Banner" 728x90 or 468x60', where: 'Above the page content on every dashboard page. Shrinks to fit phones.' },
+  { id: 'banner_bottom', name: 'Bottom Banner', format: 'Adsterra "Banner" 728x90 or 300x250', where: 'Below the page content on every dashboard page (and the landing page when public ads are on).' },
+  { id: 'native', name: 'Native Banner', format: 'Adsterra "Native Banner"', where: 'Row of ad cards at the bottom of every dashboard page (and the landing page when public ads are on).' },
+];
+
+function Toggle({ checked, onChange, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition ${checked ? 'bg-[#eac971] border-[#eac971]' : 'bg-[#1e1e1e] border-[#333]'}`}
+    >
+      <span className={`absolute top-0.5 h-[18px] w-[18px] rounded-full transition-all ${checked ? 'left-[22px] bg-[#121212]' : 'left-0.5 bg-[#8a8a8a]'}`} />
+    </button>
+  );
+}
 import { api, fmtGiB } from '../api.js';
 
 export default function AdminPage() {
@@ -32,11 +56,40 @@ export default function AdminPage() {
   const [slForm, setSlForm] = useState({ name: '', url_template: '', reward_credits: 300, cooldown_hours: 12, max_claims: 24 });
   const [clForm, setClForm] = useState({ icon: '🚀', title: '', version: '', tag: 'FEATURE', body: '' });
   const [ticketReply, setTicketReply] = useState({});
+  const [adsForm, setAdsForm] = useState(null);
+  const { reload: reloadAds } = useAds();
 
   const load = async () => {
     const res = await api('/api/admin/dashboard');
     setData(res);
     setSettings(res.settings || {});
+    setAdsForm(res.ads || null);
+  };
+
+  const saveAds = async (next = adsForm) => {
+    setBusy(true);
+    try {
+      const res = await api('/api/admin/ads', { method: 'POST', body: next });
+      setAdsForm(res.ads);
+      reloadAds();
+      flash('ok', 'Ad settings saved. Users will see the change on their next page load.');
+    } catch (err) {
+      flash('err', err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setAdSlot = (id, patch) =>
+    setAdsForm((f) => ({ ...f, slots: { ...f.slots, [id]: { ...f.slots[id], ...patch } } }));
+
+  const toggleUserAds = async (u) => {
+    try {
+      await api(`/api/admin/users/${u.id}`, { method: 'PATCH', body: { ad_free: u.ad_free ? 0 : 1 } });
+      await load();
+    } catch (err) {
+      flash('err', err.message);
+    }
   };
 
   useEffect(() => {
@@ -176,6 +229,7 @@ export default function AdminPage() {
             ['users', `Users (${data.users.length})`],
             ['servers', `Servers (${data.servers.length})`],
             ['economy', 'Economy & Store'],
+            ['ads', `Ads (${adsForm?.enabled ? 'On' : 'Off'})`],
             ['content', `Tickets (${data.tickets.filter((t) => t.status === 'open').length}) & News`],
           ].map(([id, label]) => (
             <button
@@ -440,6 +494,7 @@ export default function AdminPage() {
                   <th className="px-4 py-3">Coins</th>
                   <th className="px-4 py-3">Slots</th>
                   <th className="px-4 py-3">Servers</th>
+                  <th className="px-4 py-3">Ads</th>
                   <th className="px-4 py-3 text-right">Edit</th>
                 </tr>
               </thead>
@@ -454,6 +509,16 @@ export default function AdminPage() {
                     <td className="px-4 py-3 font-semibold text-amber-300">{Number(u.credits).toFixed(2)}</td>
                     <td className="px-4 py-3 text-zinc-300">{u.server_slots} slots</td>
                     <td className="px-4 py-3">{u.server_count}</td>
+                    <td className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleUserAds(u)}
+                        title={u.ad_free ? 'Ads hidden for this user. Click to show ads.' : 'Ads shown to this user. Click to hide ads.'}
+                        className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${u.ad_free ? 'border-[#333] text-[#8a8a8a]' : 'border-[#eac971]/40 text-[#eac971]'}`}
+                      >
+                        {u.ad_free ? 'Off' : 'On'}
+                      </button>
+                    </td>
                     <td className="px-4 py-3 text-right">
                       <button type="button" onClick={() => setEditingUser({ ...u })} className="vx-btn-outline text-xs py-1 px-3">Edit</button>
                     </td>
@@ -604,6 +669,90 @@ export default function AdminPage() {
         </div>
       )}
 
+      {tab === 'ads' && adsForm && (
+        <div className="space-y-6">
+          <div className="vx-card p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="max-w-xl">
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Megaphone className="w-4 h-4 text-[#eac971]" /> Ads (Adsterra)
+                </h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Paste each ad unit's code from Adsterra (Websites → claim.volyxhost.com → Get code), switch on the slots you want, then turn on ads here.
+                  Ads never show in the Admin Panel or to users marked ad-free in the Users tab.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className={`text-xs font-semibold ${adsForm.enabled ? 'text-[#eac971]' : 'text-zinc-500'}`}>
+                  {adsForm.enabled ? 'Ads are ON' : 'Ads are OFF'}
+                </span>
+                <Toggle
+                  label="Show ads to users"
+                  checked={adsForm.enabled}
+                  onChange={(v) => {
+                    const next = { ...adsForm, enabled: v };
+                    setAdsForm(next);
+                    saveAds(next);
+                  }}
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
+              <div>
+                <div className="text-xs font-semibold text-white">Also show on public pages</div>
+                <div className="text-[11px] text-zinc-400">Landing page for logged-out visitors (Social Bar, Popunder, Bottom Banner, Native).</div>
+              </div>
+              <Toggle
+                label="Show ads on public pages"
+                checked={adsForm.on_public}
+                onChange={(v) => setAdsForm({ ...adsForm, on_public: v })}
+              />
+            </div>
+            <div className="text-[11px] text-zinc-500">
+              {(data.users || []).filter((u) => u.ad_free).length} user(s) are ad-free.
+            </div>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-4">
+            {AD_SLOT_INFO.map((slot) => {
+              const v = adsForm.slots?.[slot.id] || { on: false, code: '' };
+              return (
+                <div key={slot.id} className="vx-card p-5 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-bold text-white">{slot.name}</div>
+                      <div className="text-[11px] text-[#eac971] mt-0.5">{slot.format}</div>
+                      <div className="text-[11px] text-zinc-400 mt-1">{slot.where}</div>
+                    </div>
+                    <Toggle label={`${slot.name} on/off`} checked={v.on} onChange={(on) => setAdSlot(slot.id, { on })} />
+                  </div>
+                  <textarea
+                    rows={5}
+                    spellCheck={false}
+                    className="vx-input font-mono text-[11px] leading-relaxed"
+                    placeholder={'<script type="text/javascript" src="//...adsterra code..."></script>'}
+                    value={v.code}
+                    onChange={(e) => setAdSlot(slot.id, { code: e.target.value })}
+                  />
+                  {v.on && !v.code.trim() && (
+                    <div className="text-[11px] text-amber-300">Switched on but no code yet, so nothing will show.</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => saveAds()}
+            className="vx-btn-primary text-xs py-2 inline-flex items-center gap-1.5"
+          >
+            <Save className="w-3.5 h-3.5" /> Save Ad Settings
+          </button>
+        </div>
+      )}
+
       {tab === 'content' && (
         <div className="grid lg:grid-cols-2 gap-6">
           <div className="vx-card p-5 space-y-4">
@@ -747,6 +896,10 @@ export default function AdminPage() {
                 Suspended
               </label>
             </div>
+            <label className="flex items-center gap-2 text-zinc-300">
+              <input type="checkbox" checked={Boolean(editingUser.ad_free)} onChange={(e) => setEditingUser({ ...editingUser, ad_free: e.target.checked ? 1 : 0 })} />
+              Ad-free (never show ads to this user)
+            </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditingUser(null)} className="vx-btn-outline text-xs">Cancel</button>
               <button type="submit" className="vx-btn-primary text-xs">Save User</button>

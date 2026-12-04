@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { AdsProvider } from './components/Ads.jsx';
 import DashboardShell from './components/DashboardShell.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import AuthPage from './pages/AuthPage.jsx';
@@ -25,6 +26,7 @@ function Protected({ children, adminOnly = false }) {
 export default function App() {
   return (
     <AuthProvider>
+      <AdsProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -52,6 +54,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      </AdsProvider>
     </AuthProvider>
   );
 }

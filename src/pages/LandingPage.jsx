@@ -7,6 +7,7 @@ import {
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import PixelIcon from '../components/PixelIcon.jsx';
+import { AdSlot, GlobalAds, useAds } from '../components/Ads.jsx';
 import { CountryFlag, locationName, locationSubtitle } from '../components/ServerArtwork.jsx';
 
 const FAQS = [
@@ -118,6 +119,8 @@ export default function LandingPage() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [openFaq, setOpenFaq] = useState(0);
+  const { ads } = useAds();
+  const publicAds = Boolean(ads?.enabled && ads?.on_public);
 
   useEffect(() => {
     api('/api/public/overview').then(setData).catch(() => {});
@@ -141,6 +144,7 @@ export default function LandingPage() {
 
   return (
     <div className="ph-root">
+      <GlobalAds allowed={publicAds} />
       {/* Header */}
       <header className="ph-header">
         <div className="ph-wrap h-16 flex items-center justify-between">
@@ -398,6 +402,13 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      {publicAds && (
+        <section className="ph-wrap py-10 space-y-8">
+          <AdSlot slot="banner_bottom" />
+          <AdSlot slot="native" />
+        </section>
+      )}
 
       <footer className="ph-wrap border-t border-[#272727] py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-[#8a8a8a]">
         <span>© {new Date().getFullYear()} VolyxHost · Free Panel</span>

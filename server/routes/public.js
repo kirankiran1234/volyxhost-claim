@@ -1,11 +1,18 @@
 import { Router } from 'express';
 import { db, getSetting } from '../db.js';
+import { getOptionalUser } from '../auth.js';
+import { adsForViewer } from '../ads.js';
 
 const router = Router();
 
 router.get('/ping', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ ok: true, t: Date.now() });
+});
+
+router.get('/ads', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(adsForViewer(getOptionalUser(req)));
 });
 
 router.get('/overview', (req, res) => {

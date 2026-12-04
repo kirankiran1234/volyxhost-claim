@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   Home, Server, KeyRound, LifeBuoy, Wrench, Wallet, Clock, Link2, Users,
   MessageSquare, ShoppingBag, Shield, Bell, LogOut, ChevronDown, Globe, Coins,
@@ -7,10 +7,13 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../api.js';
+import { AdSlot, GlobalAds } from './Ads.jsx';
 
 export default function DashboardShell({ children }) {
   const { user, notifications, panelUrl, refreshMe, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const showAds = !pathname.startsWith('/admin');
   const [servers, setServers] = useState([]);
   const [showNotif, setShowNotif] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -277,7 +280,11 @@ export default function DashboardShell({ children }) {
 
         {/* Main Content */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+          <GlobalAds allowed={showAds} />
+          {showAds && <AdSlot key={`top-${pathname}`} slot="banner_top" className="mb-6" />}
           {children}
+          {showAds && <AdSlot key={`bottom-${pathname}`} slot="banner_bottom" className="mt-8" />}
+          {showAds && <AdSlot key={`native-${pathname}`} slot="native" className="mt-8" />}
         </main>
       </div>
     </div>
