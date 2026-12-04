@@ -347,3 +347,11 @@ body, h1, h2, h3, .font-display { font-family:'Outfit', ui-sans-serif, system-ui
   .vc-step-icon { display:none; }
   .vc-section-head { align-items:flex-start; flex-direction:column; }
 }
+
+/* ───────── Hidden server address ───────── */
+.vx-ip { padding:3px 6px; border-radius:.375rem; transition:background .15s; cursor:pointer; }
+.vx-ip:hover { background:#1e1e1e; }
+.vx-ip > span { display:inline-block; filter:blur(5px); user-select:none; transition:filter .2s ease; }
+.vx-ip[data-shown="true"] > span { filter:none; user-select:text; }
+.vx-ip-btn { width:26px; height:26px; display:inline-flex; align-items:center; justify-content:center; border-radius:.5rem; color:#8a8a8a; border:1px solid transparent; transition:color .15s, background .15s, border-color .15s; }
+.vx-ip-btn:hover { color:#ededed; background:#1e1e1e; border-color:#2c2c2c; }

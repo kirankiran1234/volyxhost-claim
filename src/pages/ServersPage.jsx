@@ -1,8 +1,47 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Server, ExternalLink, RefreshCw, Play, Trash2, ShieldCheck, Clock } from 'lucide-react';
+import { Plus, Server, ExternalLink, RefreshCw, Play, Trash2, ShieldCheck, Clock, Eye, EyeOff, Copy, Check } from 'lucide-react';
 import { api, fmtGiB, timeUntil } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+
+function HiddenAddress({ value }) {
+  const [shown, setShown] = useState(false);
+  const [copied, setCopied] = useState(false);
+  if (!value) return <span className="text-xs text-zinc-500">—</span>;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {}
+  };
+
+  return (
+    <div className="inline-flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => setShown((v) => !v)}
+        title={shown ? 'Hide address' : 'Click to reveal'}
+        className="vx-ip font-mono text-xs text-zinc-300"
+        data-shown={shown}
+      >
+        <span aria-hidden={!shown}>{value}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setShown((v) => !v)}
+        className="vx-ip-btn"
+        aria-label={shown ? 'Hide address' : 'Show address'}
+      >
+        {shown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+      </button>
+      <button type="button" onClick={copy} className="vx-ip-btn" aria-label="Copy address">
+        {copied ? <Check className="w-3.5 h-3.5 text-[#5fbf6e]" /> : <Copy className="w-3.5 h-3.5" />}
+      </button>
+    </div>
+  );
+}
 
 export default function ServersPage() {
   const { user, refreshMe } = useAuth();
@@ -144,8 +183,8 @@ export default function ServersPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-5 py-4 font-mono text-xs text-zinc-300">
-                        {srv.ip_address}{srv.port ? `:${srv.port}` : ''}
+                      <td className="px-5 py-4">
+                        <HiddenAddress value={`${srv.ip_address || ''}${srv.port ? `:${srv.port}` : ''}`} />
                       </td>
                       <td className="px-5 py-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
