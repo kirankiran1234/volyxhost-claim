@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Info, Search, CheckCircle2, Box, Cpu, MemoryStick, HardDrive, Coins, Clock } from 'lucide-react';
+import { ArrowLeft, Search, CheckCircle2, Cpu, MemoryStick, HardDrive, Coins, Clock, RefreshCw } from 'lucide-react';
 import { api, fmtGiB } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { GameArtwork, LocationArtwork, locationName, locationSubtitle, CountryFlag } from '../components/ServerArtwork.jsx';
 
 const FLAG = {
   IN: '🇮🇳',
@@ -30,6 +31,56 @@ export default function CreateServerPage() {
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [pings, setPings] = useState({});
+  const [pinging, setPinging] = useState(false);
+
+  const measurePings = useCallback(async (nodes) => {
+    if (!nodes?.length) return;
+    setPinging(true);
+    let hostRtt = 25;
+    try {
+      await fetch(`/api/public/ping?w=${Date.now()}`, { cache: 'no-store' });
+      const t0 = performance.now();
+      await fetch(`/api/public/ping?t=${Date.now()}`, { cache: 'no-store' });
+      hostRtt = Math.max(2, Math.round(performance.now() - t0));
+    } catch {}
+
+    let serverPings = {};
+    try {
+      const res = await api('/api/servers/ping');
+      serverPings = res.pings || {};
+    } catch {}
+
+    const out = {};
+    await Promise.all(
+      nodes.map(async (node) => {
+        const sp = serverPings[node.ptero_node_id];
+        let directMs = null;
+        if (node.fqdn) {
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 1600);
+            await fetch(`https://${node.fqdn}:8080/`, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+            const t0 = performance.now();
+            await fetch(`https://${node.fqdn}:8080/`, { mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+            directMs = Math.max(1, Math.round(performance.now() - t0));
+            clearTimeout(timer);
+          } catch {
+            directMs = null;
+          }
+        }
+        if (directMs !== null) {
+          out[node.ptero_node_id] = { ms: directMs, reachable: true };
+        } else if (sp && sp.ms !== null) {
+          out[node.ptero_node_id] = { ms: Math.round(hostRtt + sp.ms), reachable: true };
+        } else {
+          out[node.ptero_node_id] = { ms: null, reachable: false };
+        }
+      })
+    );
+    setPings(out);
+    setPinging(false);
+  }, []);
 
   useEffect(() => {
     api('/api/servers/catalog')
@@ -42,10 +93,11 @@ export default function CreateServerPage() {
           const pop = d.plans.find((p) => p.badge === 'POPULAR') || d.plans[0];
           setSelectedPlanId(pop.id);
         }
+        measurePings(d.nodes || []);
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [measurePings]);
 
   const categories = useMemo(() => {
     const set = new Set((catalog.eggs || []).map((e) => e.category || 'Game Servers'));
@@ -102,13 +154,22 @@ export default function CreateServerPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="vx-create space-y-6">
       <Link to="/servers" className="vx-btn-outline text-xs py-2 inline-flex items-center gap-1.5">
         <ArrowLeft className="w-3.5 h-3.5" /> Back to server list
       </Link>
 
+      <div className="vx-page-heading">
+        <div>
+          <span className="vx-eyebrow">YOUR NEXT ADVENTURE</span>
+          <h1>Create your server</h1>
+          <p>Choose a region, pick your game, and make it yours.</p>
+        </div>
+        <span className="vx-step-count">STEP {step} / 3</span>
+      </div>
+
       {/* 3-Step Indicator */}
-      <div className="flex items-center justify-center gap-3 sm:gap-6 py-2">
+      <div className="vx-steps flex items-center justify-center gap-3 sm:gap-6 py-2">
         {[
           [1, 'Location'],
           [2, 'Server Image'],
@@ -117,6 +178,7 @@ export default function CreateServerPage() {
           <React.Fragment key={num}>
             <button
               type="button"
+              aria-current={step === num ? 'step' : undefined}
               onClick={() => setStep(num)}
               className="flex items-center gap-2 text-xs sm:text-sm font-semibold"
             >
@@ -140,8 +202,10 @@ export default function CreateServerPage() {
 
       {/* Server Name Input */}
       <div>
-        <label className="block text-xs font-medium text-zinc-300 mb-1.5">Server Name</label>
+        <label htmlFor="server-name" className="block text-xs font-medium text-zinc-300 mb-1.5">Server name</label>
         <input
+          id="server-name"
+          autoComplete="off"
           type="text"
           className="vx-input text-sm"
           placeholder="my-awesome-server"
@@ -162,13 +226,30 @@ export default function CreateServerPage() {
         <form onSubmit={handleCreate}>
           {step === 1 && (
             <div className="space-y-4">
-              <div className="text-xs font-semibold text-zinc-300">Location</div>
+              <div className="vx-section-heading">
+                <div>
+                  <h2>Choose your region</h2>
+                  <p>Keep your server close to your players.</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => measurePings(catalog.nodes)}
+                    disabled={pinging}
+                    className="vx-btn-outline text-[11px] py-1 px-2.5 inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${pinging ? 'animate-spin' : ''}`} />
+                    {pinging ? 'Pinging...' : 'Refresh ping'}
+                  </button>
+                  <span className="text-[11px] text-zinc-400">{catalog.nodes.length} locations</span>
+                </div>
+              </div>
               {catalog.nodes.length === 0 ? (
                 <div className="vx-card p-6 text-xs text-amber-300">
                   No nodes synced yet. An admin needs to sync nodes in Admin → Panel &amp; Nodes.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {catalog.nodes.map((node) => {
                     const selected = selectedNodeId === node.ptero_node_id;
                     const disabled = Boolean(node.maintenance);
@@ -176,9 +257,10 @@ export default function CreateServerPage() {
                       <button
                         type="button"
                         key={node.ptero_node_id}
+                        aria-pressed={selected}
                         disabled={disabled}
                         onClick={() => setSelectedNodeId(node.ptero_node_id)}
-                        className={`text-left p-4 rounded-xl border transition relative ${
+                        className={`vx-location-card text-left p-4 rounded-xl border transition relative ${
                           disabled
                             ? 'bg-white/[0.02] border-white/5 opacity-60 cursor-not-allowed'
                             : selected
@@ -186,12 +268,13 @@ export default function CreateServerPage() {
                             : 'bg-[#10121a] border-white/10 hover:border-white/25'
                         }`}
                       >
+                        <LocationArtwork node={node} ping={pings[node.ptero_node_id]} />
                         <div className="flex items-start justify-between gap-2 mb-3">
                           <div className="flex items-center gap-3">
-                            <span className="text-2xl">{FLAG[node.country_code] || '🌐'}</span>
+                            <CountryFlag node={node} />
                             <div>
-                              <div className="text-sm font-bold text-white">{node.display_name || node.location_short}</div>
-                              <div className="text-[11px] text-zinc-400">{node.subtitle || node.location_long}</div>
+                              <div className="text-sm font-bold text-white">{locationName(node)}</div>
+                              <div className="text-[11px] text-zinc-400">{locationSubtitle(node)}</div>
                             </div>
                           </div>
                           {disabled ? (
@@ -199,7 +282,7 @@ export default function CreateServerPage() {
                               MAINTENANCE
                             </span>
                           ) : (
-                            <Info className="w-4 h-4 text-zinc-500" />
+                            selected ? <CheckCircle2 className="w-5 h-5 text-violet-300" /> : <span className="vx-radio" />
                           )}
                         </div>
                         <div className="text-[11px] text-zinc-400 space-y-1">
@@ -232,6 +315,13 @@ export default function CreateServerPage() {
 
           {step === 2 && (
             <div className="space-y-4">
+              <div className="vx-section-heading">
+                <div>
+                  <h2>Pick your server software</h2>
+                  <p>Real games. Your world. Ready to launch.</p>
+                </div>
+                <span>{filteredEggs.length} available</span>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-2">
                   {categories.map((cat) => (
@@ -253,8 +343,9 @@ export default function CreateServerPage() {
                   <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    className="vx-input text-xs pl-8 py-2"
-                    placeholder="Search images..."
+                    className="vx-input vx-search text-xs pl-8 py-2"
+                    aria-label="Search server software"
+                    placeholder="Search games or software..."
                     value={eggSearch}
                     onChange={(e) => setEggSearch(e.target.value)}
                   />
@@ -268,25 +359,29 @@ export default function CreateServerPage() {
                     <button
                       type="button"
                       key={egg.ptero_egg_id}
+                      aria-pressed={selected}
                       onClick={() => setSelectedEggId(egg.ptero_egg_id)}
-                      className={`text-left p-4 rounded-xl border transition flex items-start gap-3 ${
+                      className={`vx-game-card text-left p-4 rounded-xl border transition flex items-start gap-3 ${
                         selected
                           ? 'bg-indigo-500/10 border-indigo-400/60 ring-1 ring-indigo-400/40'
                           : 'bg-[#10121a] border-white/10 hover:border-white/25'
                       }`}
                     >
-                      <div className="w-9 h-9 rounded-lg bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center shrink-0">
-                        <Box className="w-4 h-4 text-indigo-300" />
-                      </div>
-                      <div className="min-w-0 flex-1">
+                      <GameArtwork egg={egg} />
+                      <div className="vx-game-copy min-w-0 flex-1">
                         <div className="text-sm font-semibold text-white truncate">{egg.name}</div>
                         <div className="text-[11px] text-zinc-400">{egg.nest_name} · {egg.category}</div>
                       </div>
-                      {selected && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+                      <span className="vx-game-selection">
+                        {selected ? <CheckCircle2 className="w-5 h-5" /> : <span className="vx-radio" />}
+                      </span>
                     </button>
                   );
                 })}
               </div>
+              {filteredEggs.length === 0 && (
+                <div className="vx-card p-8 text-center text-zinc-400">No software matches your search. Try a different name or category.</div>
+              )}
 
               <div className="flex justify-between pt-2">
                 <button type="button" onClick={() => setStep(1)} className="vx-btn-outline text-xs py-2.5 px-5">

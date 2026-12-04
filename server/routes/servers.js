@@ -1,9 +1,49 @@
 import { Router } from 'express';
+import net from 'node:net';
 import { db, getSetting, addCredits } from '../db.js';
 import { requireAuth, sanitizeUser } from '../auth.js';
 import { ensurePteroUser, createPteroServer, updatePteroServerBuild, deletePteroServer, unsuspendPteroServer } from '../ptero.js';
 
 const router = Router();
+
+function probeTcpMs(host, port, timeoutMs = 2000) {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const sock = net.createConnection({ host, port });
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      sock.destroy();
+      resolve(ok ? Math.max(1, Math.round(performance.now() - start)) : null);
+    };
+    sock.setTimeout(timeoutMs);
+    sock.on('connect', () => finish(true));
+    sock.on('timeout', () => finish(false));
+    sock.on('error', () => finish(false));
+  });
+}
+
+async function measureNodeLatency(fqdn) {
+  if (!fqdn) return null;
+  for (const port of [8080, 443, 2022, 80, 22]) {
+    const ms = await probeTcpMs(fqdn, port, 1800);
+    if (ms !== null) return ms;
+  }
+  return null;
+}
+
+router.get('/ping', requireAuth, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const nodes = db.prepare('SELECT ptero_node_id, fqdn FROM nodes_cache WHERE enabled = 1').all();
+  const entries = await Promise.all(
+    nodes.map(async (n) => {
+      const ms = await measureNodeLatency(n.fqdn);
+      return [n.ptero_node_id, { ms, reachable: ms !== null }];
+    })
+  );
+  res.json({ pings: Object.fromEntries(entries) });
+});
 
 router.get('/catalog', requireAuth, (req, res) => {
   const nodes = db.prepare(`

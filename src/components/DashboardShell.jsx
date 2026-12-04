@@ -191,7 +191,7 @@ export default function DashboardShell({ children }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#07080c] text-zinc-100 flex flex-col">
+    <div className="vx-dashboard min-h-screen bg-[#07080c] text-zinc-100 flex flex-col">
       {/* Top Navbar */}
       <header className="h-14 border-b border-white/[0.08] bg-[#0a0c12]/95 backdrop-blur-md sticky top-0 z-30 px-4 flex items-center justify-between">
         <div className="flex items-center gap-3">

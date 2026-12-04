@@ -3,6 +3,11 @@ import { db, getSetting } from '../db.js';
 
 const router = Router();
 
+router.get('/ping', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, t: Date.now() });
+});
+
 router.get('/overview', (req, res) => {
   const totalUsers = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
   const activeServers = db.prepare("SELECT COUNT(*) AS c FROM servers WHERE status = 'active'").get().c;
