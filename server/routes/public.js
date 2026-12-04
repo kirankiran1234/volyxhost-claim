@@ -15,6 +15,22 @@ router.get('/ads', (req, res) => {
   res.json(adsForViewer(getOptionalUser(req)));
 });
 
+// Each ad box loads this page in an iframe, so ad scripts run on our own domain.
+const BOX_SLOTS = new Set(['banner_top', 'banner_bottom', 'native']);
+router.get('/ad-frame/:slot', (req, res) => {
+  const slot = req.params.slot;
+  if (!BOX_SLOTS.has(slot)) return res.status(404).end();
+  const code = adsForViewer(getOptionalUser(req)).slots[slot] || '';
+  const layout = req.query.c === '1' ? 'body{display:flex;justify-content:center}' : '';
+  res.set('Cache-Control', 'no-store');
+  res.type('html').send(
+    '<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="dark">'
+    + '<meta name="robots" content="noindex">'
+    + `<style>:root{color-scheme:dark}html,body{margin:0;padding:0;background:transparent;color:#ededed;font-family:Outfit,Inter,system-ui,sans-serif;overflow:hidden}${layout}</style>`
+    + `</head><body>${code}</body></html>`
+  );
+});
+
 router.get('/overview', (req, res) => {
   const totalUsers = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
   const activeServers = db.prepare("SELECT COUNT(*) AS c FROM servers WHERE status = 'active'").get().c;

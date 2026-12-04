@@ -90,10 +90,6 @@ function readSize(code) {
   return null;
 }
 
-function frameDoc(code, centered) {
-  const layout = centered ? 'body{display:flex;justify-content:center}' : '';
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><style>:root{color-scheme:dark}html,body{margin:0;padding:0;background:transparent;color:#ededed;font-family:Outfit,Inter,system-ui,sans-serif;overflow:hidden}${layout}</style></head><body>${code}</body></html>`;
-}
 
 // One ad box. Banners keep their native size and scale down on narrow screens;
 // native ads grow to fit their content.
@@ -141,7 +137,7 @@ export function AdSlot({ slot, className = '' }) {
         <iframe
           ref={frameRef}
           title="Advertisement"
-          srcDoc={frameDoc(code, Boolean(size))}
+          src={`/api/public/ad-frame/${slot}?c=${size ? 1 : 0}`}
           scrolling="no"
           style={
             size
