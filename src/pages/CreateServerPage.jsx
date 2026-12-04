@@ -1,18 +1,38 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Search, CheckCircle2, Cpu, MemoryStick, HardDrive, Coins, Clock, RefreshCw } from 'lucide-react';
+import {
+  ArrowLeft, ArrowRight, Search, Check, Cpu, MemoryStick, HardDrive, Coins, Clock,
+  RefreshCw, MapPin, Gamepad2, Package, Server, AlertTriangle, Sparkles, Wallet, Loader2,
+} from 'lucide-react';
 import { api, fmtGiB } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { GameArtwork, LocationArtwork, locationName, locationSubtitle, CountryFlag } from '../components/ServerArtwork.jsx';
+import { gameImage, locationImage, locationName, locationSubtitle, CountryFlag } from '../components/ServerArtwork.jsx';
 
-const FLAG = {
-  IN: '🇮🇳',
-  SG: '🇸🇬',
-  DE: '🇩🇪',
-  GB: '🇬🇧',
-  US: '🇺🇸',
-  AU: '🇦🇺',
-};
+const STEPS = [
+  [1, 'Location', MapPin],
+  [2, 'Software', Gamepad2],
+  [3, 'Plan', Package],
+];
+
+function PingBadge({ ping }) {
+  let label = 'Measuring…';
+  let tone = 'is-pending';
+  if (ping) {
+    if (ping.ms === null || ping.ms === undefined) {
+      label = 'Unreachable';
+      tone = 'is-bad';
+    } else {
+      label = `${ping.ms} ms`;
+      tone = ping.ms < 90 ? 'is-good' : ping.ms < 180 ? 'is-mid' : 'is-bad';
+    }
+  }
+  return (
+    <span className={`vx-ping-tag ${tone}`} title="Live latency from your connection">
+      <span className="vx-ping-dot" />
+      <span>{label}</span>
+    </span>
+  );
+}
 
 export default function CreateServerPage() {
   const { user, refreshMe } = useAuth();
@@ -88,7 +108,13 @@ export default function CreateServerPage() {
         setCatalog(d);
         const firstActive = (d.nodes || []).find((n) => !n.maintenance);
         if (firstActive) setSelectedNodeId(firstActive.ptero_node_id);
-        if ((d.eggs || []).length > 0) setSelectedEggId(d.eggs[0].ptero_egg_id);
+        const eggs = d.eggs || [];
+        if (eggs.length > 0) {
+          const preferred = eggs.find((e) => /paper/i.test(e.name))
+            || eggs.find((e) => /minecraft/i.test(`${e.name} ${e.nest_name} ${e.category}`))
+            || eggs[0];
+          setSelectedEggId(preferred.ptero_egg_id);
+        }
         if ((d.plans || []).length > 0) {
           const pop = d.plans.find((p) => p.badge === 'POPULAR') || d.plans[0];
           setSelectedPlanId(pop.id);
@@ -106,7 +132,7 @@ export default function CreateServerPage() {
 
   const filteredEggs = useMemo(() => {
     return (catalog.eggs || []).filter((e) => {
-      if (category !== 'All Categories' && e.category !== category) return false;
+      if (category !== 'All Categories' && (e.category || 'Game Servers') !== category) return false;
       if (eggSearch.trim()) {
         const q = eggSearch.toLowerCase();
         return e.name.toLowerCase().includes(q) || (e.nest_name || '').toLowerCase().includes(q);
@@ -115,18 +141,32 @@ export default function CreateServerPage() {
     });
   }, [catalog.eggs, category, eggSearch]);
 
+  const selectedNode = (catalog.nodes || []).find((n) => n.ptero_node_id === selectedNodeId) || null;
+  const selectedEgg = (catalog.eggs || []).find((e) => e.ptero_egg_id === selectedEggId) || null;
   const selectedPlan = (catalog.plans || []).find((p) => p.id === selectedPlanId) || null;
   const userCoins = Number(user?.credits || 0);
   const afterCoins = selectedPlan ? userCoins - Number(selectedPlan.create_cost || 0) : userCoins;
   const estHours = selectedPlan && selectedPlan.hourly_cost > 0 && afterCoins > 0
     ? Math.floor(afterCoins / selectedPlan.hourly_cost)
     : null;
+  const runtimeLabel = estHours === null
+    ? null
+    : estHours >= 48 ? `~${Math.floor(estHours / 24)} days` : `~${estHours} hours`;
+
+  const stepValue = {
+    1: selectedNode ? locationName(selectedNode) : null,
+    2: selectedEgg ? selectedEgg.name : null,
+    3: selectedPlan ? selectedPlan.name : null,
+  };
+
+  const canCreate = Boolean(name.trim() && selectedNodeId && selectedEggId && selectedPlan && afterCoins >= 0 && !busy);
 
   const handleCreate = async (e) => {
     e.preventDefault();
     setError('');
     if (!name.trim()) {
-      setError('Please enter a Server Name at the top');
+      setError('Give your server a name first.');
+      document.getElementById('server-name')?.focus();
       return;
     }
     if (!selectedPlanId) {
@@ -153,347 +193,381 @@ export default function CreateServerPage() {
     }
   };
 
+  const goStep = (n) => {
+    setStep(n);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
-    <div className="vx-create space-y-6">
-      <Link to="/servers" className="vx-btn-outline text-xs py-2 inline-flex items-center gap-1.5">
-        <ArrowLeft className="w-3.5 h-3.5" /> Back to server list
-      </Link>
-
-      <div className="vx-page-heading">
+    <div className="vc-create">
+      {/* Heading */}
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
         <div>
-          <span className="vx-eyebrow">YOUR NEXT ADVENTURE</span>
-          <h1>Create your server</h1>
-          <p>Choose a region, pick your game, and make it yours.</p>
+          <Link to="/servers" className="vc-back">
+            <ArrowLeft className="w-3.5 h-3.5" /> Servers
+          </Link>
+          <h1 className="vc-title">Create your server</h1>
+          <p className="text-sm text-zinc-400 mt-1.5">Choose a region, pick your game and you’re live in under a minute.</p>
         </div>
-        <span className="vx-step-count">STEP {step} / 3</span>
-      </div>
-
-      {/* 3-Step Indicator */}
-      <div className="vx-steps flex items-center justify-center gap-3 sm:gap-6 py-2">
-        {[
-          [1, 'Location'],
-          [2, 'Server Image'],
-          [3, 'Select Plan'],
-        ].map(([num, label], idx) => (
-          <React.Fragment key={num}>
-            <button
-              type="button"
-              aria-current={step === num ? 'step' : undefined}
-              onClick={() => setStep(num)}
-              className="flex items-center gap-2 text-xs sm:text-sm font-semibold"
-            >
-              <span
-                className={`w-7 h-7 rounded-full flex items-center justify-center border text-xs ${
-                  step === num
-                    ? 'bg-white text-black border-white'
-                    : step > num
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                    : 'bg-white/5 text-zinc-400 border-white/15'
-                }`}
-              >
-                {num}
-              </span>
-              <span className={step === num ? 'text-white' : 'text-zinc-400'}>{label}</span>
-            </button>
-            {idx < 2 && <div className="w-8 sm:w-16 h-px bg-white/15" />}
-          </React.Fragment>
-        ))}
-      </div>
-
-      {/* Server Name Input */}
-      <div>
-        <label htmlFor="server-name" className="block text-xs font-medium text-zinc-300 mb-1.5">Server name</label>
-        <input
-          id="server-name"
-          autoComplete="off"
-          type="text"
-          className="vx-input text-sm"
-          placeholder="my-awesome-server"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
-
-      {error && (
-        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
-          {error}
+        <div className="vc-balance">
+          <Wallet className="w-4 h-4 text-amber-300" />
+          <div>
+            <div className="text-[10px] uppercase tracking-[0.14em] text-zinc-500 font-semibold">Balance</div>
+            <div className="text-sm font-bold text-white tabular-nums">{userCoins.toFixed(2)} Coins</div>
+          </div>
         </div>
-      )}
+      </div>
+
+      {/* Stepper */}
+      <ol className="vc-stepper mb-7">
+        {STEPS.map(([num, label, Icon]) => {
+          const state = step === num ? 'is-current' : step > num ? 'is-done' : '';
+          return (
+            <li key={num} className="flex-1 min-w-0">
+              <button type="button" onClick={() => goStep(num)} className={`vc-step ${state}`} aria-current={step === num ? 'step' : undefined}>
+                <span className="vc-step-icon">
+                  {step > num ? <Check className="w-4 h-4" /> : <Icon className="w-4 h-4" />}
+                </span>
+                <span className="min-w-0 text-left">
+                  <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">Step {num}</span>
+                  <span className="block text-sm font-semibold text-white truncate">{label}</span>
+                  <span className="hidden sm:block text-[11px] text-zinc-400 truncate">{stepValue[num] || 'Not selected'}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
 
       {loading ? (
-        <div className="vx-card p-10 text-center text-sm text-zinc-400">Loading locations, images &amp; plans...</div>
+        <div className="vc-panel p-12 flex flex-col items-center gap-3 text-sm text-zinc-400">
+          <Loader2 className="w-6 h-6 animate-spin text-violet-300" />
+          Loading locations, software & plans…
+        </div>
       ) : (
-        <form onSubmit={handleCreate}>
-          {step === 1 && (
-            <div className="space-y-4">
-              <div className="vx-section-heading">
-                <div>
-                  <h2>Choose your region</h2>
-                  <p>Keep your server close to your players.</p>
-                </div>
-                <div className="flex items-center gap-3">
+        <form onSubmit={handleCreate} className="grid xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
+          <div className="min-w-0 space-y-6">
+            {/* Name */}
+            <div className="vc-panel vc-name">
+              <span className="vc-name-icon"><Server className="w-5 h-5" /></span>
+              <div className="flex-1 min-w-0">
+                <label htmlFor="server-name" className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 mb-1">Server name</label>
+                <input
+                  id="server-name"
+                  autoComplete="off"
+                  type="text"
+                  maxLength={60}
+                  className="vc-name-input"
+                  placeholder="my-awesome-server"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {error && (
+              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[13px] text-rose-200">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-rose-300" /> {error}
+              </div>
+            )}
+
+            {step === 1 && (
+              <section className="space-y-5">
+                <div className="vc-section-head">
+                  <div>
+                    <h2>Choose your region</h2>
+                    <p>Keep your server close to your players for the lowest latency.</p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => measurePings(catalog.nodes)}
                     disabled={pinging}
-                    className="vx-btn-outline text-[11px] py-1 px-2.5 inline-flex items-center gap-1.5"
+                    className="vc-chip-btn"
                   >
-                    <RefreshCw className={`w-3 h-3 ${pinging ? 'animate-spin' : ''}`} />
-                    {pinging ? 'Pinging...' : 'Refresh ping'}
+                    <RefreshCw className={`w-3.5 h-3.5 ${pinging ? 'animate-spin' : ''}`} />
+                    {pinging ? 'Pinging…' : 'Refresh ping'}
                   </button>
-                  <span className="text-[11px] text-zinc-400">{catalog.nodes.length} locations</span>
                 </div>
-              </div>
-              {catalog.nodes.length === 0 ? (
-                <div className="vx-card p-6 text-xs text-amber-300">
-                  No nodes synced yet. An admin needs to sync nodes in Admin → Panel &amp; Nodes.
+
+                {catalog.nodes.length === 0 ? (
+                  <div className="vc-panel p-6 text-sm text-amber-300">
+                    No nodes synced yet. An admin needs to sync nodes in Admin → Panel &amp; Nodes.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                    {catalog.nodes.map((node) => {
+                      const selected = selectedNodeId === node.ptero_node_id;
+                      const disabled = Boolean(node.maintenance);
+                      const img = locationImage(node);
+                      const maxSlots = node.max_slots || node.total_allocations || 50;
+                      const used = node.used_slots || 0;
+                      const pct = Math.min(100, Math.round((used / maxSlots) * 100));
+                      return (
+                        <button
+                          type="button"
+                          key={node.ptero_node_id}
+                          aria-pressed={selected}
+                          disabled={disabled}
+                          onClick={() => setSelectedNodeId(node.ptero_node_id)}
+                          className="vc-select-card"
+                        >
+                          <div className="vc-card-art">
+                            {img && <img src={img} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+                            <PingBadge ping={pings[node.ptero_node_id]} />
+                            <span className="vc-check">{selected ? <Check className="w-3.5 h-3.5" /> : null}</span>
+                          </div>
+                          <div className="p-5 pt-0 -mt-6 relative">
+                            <div className="flex items-center gap-3">
+                              <CountryFlag node={node} />
+                              <div className="min-w-0">
+                                <div className="text-[15px] font-bold text-white truncate">{locationName(node)}</div>
+                                <div className="text-[11px] text-zinc-400 truncate">{locationSubtitle(node)}</div>
+                              </div>
+                              {disabled && <span className="ml-auto vc-badge is-amber">MAINTENANCE</span>}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 mt-4">
+                              <span className="vc-tag">{node.region_label || node.location_short || 'Region'}</span>
+                              <span className="vc-tag">{node.name}</span>
+                            </div>
+                            <div className="mt-4">
+                              <div className="flex justify-between text-[11px] mb-1.5">
+                                <span className={disabled ? 'text-rose-300' : 'text-zinc-400'}>
+                                  {disabled ? 'Unavailable — under maintenance' : `${used}/${maxSlots} slots used`}
+                                </span>
+                                {!disabled && <span className="text-emerald-300">{node.free_allocations} ports free</span>}
+                              </div>
+                              <div className="vc-meter"><span style={{ width: `${Math.max(pct, 2)}%` }} /></div>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex justify-end">
+                  <button type="button" disabled={!selectedNodeId} onClick={() => goStep(2)} className="vc-btn-primary">
+                    Continue to software <ArrowRight className="w-4 h-4" />
+                  </button>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {catalog.nodes.map((node) => {
-                    const selected = selectedNodeId === node.ptero_node_id;
-                    const disabled = Boolean(node.maintenance);
+              </section>
+            )}
+
+            {step === 2 && (
+              <section className="space-y-5">
+                <div className="vc-section-head">
+                  <div>
+                    <h2>Pick your server software</h2>
+                    <p>Real games, your world — one click to install.</p>
+                  </div>
+                  <span className="text-xs text-zinc-500">{filteredEggs.length} available</span>
+                </div>
+
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="vc-tabs">
+                    {categories.map((cat) => (
+                      <button
+                        type="button"
+                        key={cat}
+                        onClick={() => setCategory(cat)}
+                        className={category === cat ? 'is-active' : ''}
+                      >
+                        {cat === 'All Categories' ? 'All' : cat}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="relative w-full lg:w-72">
+                    <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      className="vc-search"
+                      aria-label="Search server software"
+                      placeholder="Search games or software…"
+                      value={eggSearch}
+                      onChange={(e) => setEggSearch(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
+                  {filteredEggs.map((egg) => {
+                    const selected = selectedEggId === egg.ptero_egg_id;
+                    const img = gameImage(egg);
                     return (
                       <button
                         type="button"
-                        key={node.ptero_node_id}
+                        key={egg.ptero_egg_id}
                         aria-pressed={selected}
-                        disabled={disabled}
-                        onClick={() => setSelectedNodeId(node.ptero_node_id)}
-                        className={`vx-location-card text-left p-4 rounded-xl border transition relative ${
-                          disabled
-                            ? 'bg-white/[0.02] border-white/5 opacity-60 cursor-not-allowed'
-                            : selected
-                            ? 'bg-indigo-500/10 border-indigo-400/60 ring-1 ring-indigo-400/40'
-                            : 'bg-[#10121a] border-white/10 hover:border-white/25'
-                        }`}
+                        onClick={() => setSelectedEggId(egg.ptero_egg_id)}
+                        className="vc-select-card vc-game"
                       >
-                        <LocationArtwork node={node} ping={pings[node.ptero_node_id]} />
-                        <div className="flex items-start justify-between gap-2 mb-3">
-                          <div className="flex items-center gap-3">
-                            <CountryFlag node={node} />
-                            <div>
-                              <div className="text-sm font-bold text-white">{locationName(node)}</div>
-                              <div className="text-[11px] text-zinc-400">{locationSubtitle(node)}</div>
-                            </div>
-                          </div>
-                          {disabled ? (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                              MAINTENANCE
-                            </span>
+                        <div className="vc-card-art is-game">
+                          {img ? (
+                            <img src={img} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                           ) : (
-                            selected ? <CheckCircle2 className="w-5 h-5 text-violet-300" /> : <span className="vx-radio" />
+                            <span className="vc-game-initial">{egg.name.slice(0, 1)}</span>
                           )}
+                          <span className="vc-check">{selected ? <Check className="w-3.5 h-3.5" /> : null}</span>
+                          <span className="vc-game-cat">{egg.category || 'Game Servers'}</span>
                         </div>
-                        <div className="text-[11px] text-zinc-400 space-y-1">
-                          <div>🌐 {node.region_label || node.location_short}</div>
-                          <div>🖥️ {node.name}</div>
-                          <div className={disabled ? 'text-rose-400' : 'text-emerald-400'}>
-                            {disabled
-                              ? 'Unavailable — under maintenance'
-                              : `${node.used_slots || 0}/${node.max_slots || node.total_allocations || 50} slots used · ${node.free_allocations} ports free`}
-                          </div>
+                        <div className="px-4 pb-4 -mt-3 relative">
+                          <div className="text-sm font-semibold text-white truncate">{egg.name}</div>
+                          <div className="text-[11px] text-zinc-400 truncate mt-0.5">{egg.nest_name}</div>
                         </div>
                       </button>
                     );
                   })}
                 </div>
-              )}
+                {filteredEggs.length === 0 && (
+                  <div className="vc-panel p-10 text-center text-sm text-zinc-400">No software matches your search. Try a different name or category.</div>
+                )}
 
-              <div className="flex justify-end pt-2">
-                <button
-                  type="button"
-                  disabled={!selectedNodeId}
-                  onClick={() => setStep(2)}
-                  className="vx-btn-primary text-xs py-2.5 px-6"
-                >
-                  Next: Server Image
-                </button>
-              </div>
-            </div>
-          )}
-
-          {step === 2 && (
-            <div className="space-y-4">
-              <div className="vx-section-heading">
-                <div>
-                  <h2>Pick your server software</h2>
-                  <p>Real games. Your world. Ready to launch.</p>
+                <div className="flex justify-between">
+                  <button type="button" onClick={() => goStep(1)} className="vc-btn-ghost">
+                    <ArrowLeft className="w-4 h-4" /> Back
+                  </button>
+                  <button type="button" disabled={!selectedEggId} onClick={() => goStep(3)} className="vc-btn-primary">
+                    Continue to plans <ArrowRight className="w-4 h-4" />
+                  </button>
                 </div>
-                <span>{filteredEggs.length} available</span>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2">
-                  {categories.map((cat) => (
-                    <button
-                      type="button"
-                      key={cat}
-                      onClick={() => setCategory(cat)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
-                        category === cat
-                          ? 'bg-white text-black border-white'
-                          : 'bg-white/5 text-zinc-300 border-white/10 hover:bg-white/10'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
+              </section>
+            )}
+
+            {step === 3 && (
+              <section className="space-y-5">
+                <div className="vc-section-head">
+                  <div>
+                    <h2>Select a plan</h2>
+                    <p>Pay once to create, then a small hourly Coin burn while it runs.</p>
+                  </div>
                 </div>
-                <div className="relative w-full sm:w-64">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    className="vx-input vx-search text-xs pl-8 py-2"
-                    aria-label="Search server software"
-                    placeholder="Search games or software..."
-                    value={eggSearch}
-                    onChange={(e) => setEggSearch(e.target.value)}
-                  />
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {filteredEggs.map((egg) => {
-                  const selected = selectedEggId === egg.ptero_egg_id;
-                  return (
-                    <button
-                      type="button"
-                      key={egg.ptero_egg_id}
-                      aria-pressed={selected}
-                      onClick={() => setSelectedEggId(egg.ptero_egg_id)}
-                      className={`vx-game-card text-left p-4 rounded-xl border transition flex items-start gap-3 ${
-                        selected
-                          ? 'bg-indigo-500/10 border-indigo-400/60 ring-1 ring-indigo-400/40'
-                          : 'bg-[#10121a] border-white/10 hover:border-white/25'
-                      }`}
-                    >
-                      <GameArtwork egg={egg} />
-                      <div className="vx-game-copy min-w-0 flex-1">
-                        <div className="text-sm font-semibold text-white truncate">{egg.name}</div>
-                        <div className="text-[11px] text-zinc-400">{egg.nest_name} · {egg.category}</div>
-                      </div>
-                      <span className="vx-game-selection">
-                        {selected ? <CheckCircle2 className="w-5 h-5" /> : <span className="vx-radio" />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {filteredEggs.length === 0 && (
-                <div className="vx-card p-8 text-center text-zinc-400">No software matches your search. Try a different name or category.</div>
-              )}
-
-              <div className="flex justify-between pt-2">
-                <button type="button" onClick={() => setStep(1)} className="vx-btn-outline text-xs py-2.5 px-5">
-                  Back
-                </button>
-                <button
-                  type="button"
-                  disabled={!selectedEggId}
-                  onClick={() => setStep(3)}
-                  className="vx-btn-primary text-xs py-2.5 px-6"
-                >
-                  Next: Select Plan
-                </button>
-              </div>
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {(catalog.plans || []).map((plan) => {
-                  const selected = selectedPlanId === plan.id;
-                  const canAfford = userCoins >= plan.create_cost;
-                  return (
-                    <button
-                      type="button"
-                      key={plan.id}
-                      onClick={() => setSelectedPlanId(plan.id)}
-                      className={`text-left p-5 rounded-2xl border transition flex flex-col justify-between gap-4 ${
-                        selected
-                          ? 'bg-gradient-to-b from-indigo-500/15 to-violet-500/5 border-indigo-400/70 ring-1 ring-indigo-400/40'
-                          : 'bg-[#10121a] border-white/10 hover:border-white/25'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2 min-[1400px]:grid-cols-3 gap-4">
+                  {(catalog.plans || []).map((plan) => {
+                    const selected = selectedPlanId === plan.id;
+                    const canAfford = userCoins >= plan.create_cost;
+                    const featured = plan.badge === 'POPULAR';
+                    return (
+                      <button
+                        type="button"
+                        key={plan.id}
+                        aria-pressed={selected}
+                        onClick={() => setSelectedPlanId(plan.id)}
+                        className={`vc-plan ${featured ? 'is-featured' : ''}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-base font-bold text-white">{plan.name}</span>
-                          {plan.badge && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
-                              {plan.badge}
-                            </span>
+                          {plan.badge ? (
+                            <span className="vc-badge is-violet"><Sparkles className="w-3 h-3" /> {plan.badge}</span>
+                          ) : (
+                            <span className="vc-check is-inline">{selected ? <Check className="w-3.5 h-3.5" /> : null}</span>
                           )}
                         </div>
-                        {plan.description && (
-                          <p className="text-xs text-zinc-400 mb-4 leading-relaxed">{plan.description}</p>
-                        )}
-                        <div className="space-y-2 text-xs text-zinc-200">
-                          <div className="flex items-center justify-between py-1.5 border-b border-white/5">
-                            <span className="text-zinc-400 flex items-center gap-1.5"><MemoryStick className="w-3.5 h-3.5 text-indigo-400" /> RAM</span>
-                            <span className="font-semibold">{fmtGiB(plan.ram_mb)} GB</span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5 border-b border-white/5">
-                            <span className="text-zinc-400 flex items-center gap-1.5"><Cpu className="w-3.5 h-3.5 text-emerald-400" /> CPU</span>
-                            <span className="font-semibold">{(plan.cpu_pct / 100).toFixed(1)} Core(s) ({plan.cpu_pct}%)</span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5 border-b border-white/5">
-                            <span className="text-zinc-400 flex items-center gap-1.5"><HardDrive className="w-3.5 h-3.5 text-amber-400" /> Disk</span>
-                            <span className="font-semibold">{fmtGiB(plan.disk_mb)} GB NVMe</span>
-                          </div>
-                        </div>
-                      </div>
+                        {plan.description && <p className="text-xs text-zinc-400 mt-2 leading-relaxed">{plan.description}</p>}
 
-                      <div className="pt-2 border-t border-white/10 space-y-1.5 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="text-zinc-400 flex items-center gap-1"><Coins className="w-3.5 h-3.5 text-amber-400" /> Create Cost</span>
-                          <span className={`font-bold ${canAfford ? 'text-white' : 'text-rose-400'}`}>{plan.create_cost} Coins</span>
+                        <div className="mt-5 flex items-baseline gap-1.5">
+                          <span className="text-3xl font-extrabold tracking-tight text-white tabular-nums">{plan.hourly_cost}</span>
+                          <span className="text-sm text-zinc-400">Coins / hour</span>
                         </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-zinc-400 flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-indigo-400" /> Hourly Billing</span>
-                          <span className="font-bold text-amber-300">{plan.hourly_cost} Coins / hr</span>
+                        <div className={`text-xs mt-1 ${canAfford ? 'text-zinc-500' : 'text-rose-300'}`}>
+                          + {plan.create_cost} Coins to create{!canAfford && ' · not enough Coins'}
                         </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
 
-              {selectedPlan && (
-                <div className="vx-card p-5 grid sm:grid-cols-4 gap-4 text-xs">
-                  <div>
-                    <div className="text-zinc-400">Your Balance</div>
-                    <div className="text-base font-bold text-white mt-0.5">{userCoins.toFixed(2)} Coins</div>
-                  </div>
-                  <div>
-                    <div className="text-zinc-400">Creation Cost ({selectedPlan.name})</div>
-                    <div className="text-base font-bold text-amber-300 mt-0.5">-{selectedPlan.create_cost} Coins</div>
-                  </div>
-                  <div>
-                    <div className="text-zinc-400">Balance After Create</div>
-                    <div className={`text-base font-bold mt-0.5 ${afterCoins >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {afterCoins.toFixed(2)} Coins
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-zinc-400">Hourly Burn / Runtime</div>
-                    <div className="text-base font-bold text-white mt-0.5">
-                      {selectedPlan.hourly_cost} Coins/hr {estHours !== null ? `(~${estHours}h)` : ''}
-                    </div>
-                  </div>
+                        <ul className="mt-5 space-y-2.5 text-[13px]">
+                          <li className="vc-spec"><MemoryStick className="w-4 h-4 text-violet-300" /> <span className="font-semibold text-white">{fmtGiB(plan.ram_mb)} GB</span> RAM</li>
+                          <li className="vc-spec"><Cpu className="w-4 h-4 text-cyan-300" /> <span className="font-semibold text-white">{(plan.cpu_pct / 100).toFixed(1)} vCore</span> ({plan.cpu_pct}%)</li>
+                          <li className="vc-spec"><HardDrive className="w-4 h-4 text-amber-300" /> <span className="font-semibold text-white">{fmtGiB(plan.disk_mb)} GB</span> NVMe</li>
+                        </ul>
+
+                        <div className={`vc-plan-cta ${selected ? 'is-selected' : ''}`}>
+                          {selected ? (<><Check className="w-4 h-4" /> Selected</>) : 'Select plan'}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
 
-              <div className="flex justify-between">
-                <button type="button" onClick={() => setStep(2)} className="vx-btn-outline text-xs py-2.5 px-5">
-                  Back
-                </button>
-                <button type="submit" disabled={busy || !selectedPlan || afterCoins < 0} className="vx-btn-primary text-xs py-2.5 px-8">
-                  {busy ? 'Creating on fp.volyxhost.com...' : afterCoins < 0 ? 'Not enough Coins' : `Create Server (${selectedPlan?.create_cost || 0} Coins)`}
-                </button>
-              </div>
+                <div className="flex justify-between">
+                  <button type="button" onClick={() => goStep(2)} className="vc-btn-ghost">
+                    <ArrowLeft className="w-4 h-4" /> Back
+                  </button>
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* Summary */}
+          <aside className="vc-summary xl:sticky xl:top-6">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-300 mb-4">Order summary</div>
+            <div className="text-lg font-bold text-white truncate">{name.trim() || 'Unnamed server'}</div>
+
+            <div className="mt-5 space-y-3">
+              <button type="button" onClick={() => goStep(1)} className="vc-sum-row">
+                <MapPin className="w-4 h-4 text-zinc-500" />
+                <span className="text-zinc-400">Location</span>
+                <span className="ml-auto text-white font-medium truncate">{selectedNode ? locationName(selectedNode) : '—'}</span>
+              </button>
+              <button type="button" onClick={() => goStep(2)} className="vc-sum-row">
+                <Gamepad2 className="w-4 h-4 text-zinc-500" />
+                <span className="text-zinc-400">Software</span>
+                <span className="ml-auto text-white font-medium truncate">{selectedEgg ? selectedEgg.name : '—'}</span>
+              </button>
+              <button type="button" onClick={() => goStep(3)} className="vc-sum-row">
+                <Package className="w-4 h-4 text-zinc-500" />
+                <span className="text-zinc-400">Plan</span>
+                <span className="ml-auto text-white font-medium truncate">{selectedPlan ? selectedPlan.name : '—'}</span>
+              </button>
             </div>
-          )}
+
+            {selectedPlan && (
+              <div className="grid grid-cols-3 gap-2 mt-4">
+                {[
+                  ['RAM', `${fmtGiB(selectedPlan.ram_mb)} GB`],
+                  ['CPU', `${selectedPlan.cpu_pct}%`],
+                  ['Disk', `${fmtGiB(selectedPlan.disk_mb)} GB`],
+                ].map(([k, v]) => (
+                  <div key={k} className="vc-sum-spec">
+                    <div className="text-[10px] uppercase tracking-wider text-zinc-500">{k}</div>
+                    <div className="text-[13px] font-semibold text-white mt-0.5">{v}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="vc-divider" />
+
+            <dl className="space-y-2.5 text-[13px]">
+              <div className="flex justify-between"><dt className="text-zinc-400">Your balance</dt><dd className="text-white tabular-nums">{userCoins.toFixed(2)}</dd></div>
+              <div className="flex justify-between"><dt className="text-zinc-400">Creation cost</dt><dd className="text-amber-300 tabular-nums">−{selectedPlan?.create_cost || 0}</dd></div>
+              <div className="flex justify-between"><dt className="text-zinc-400 flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> Hourly burn</dt><dd className="text-white tabular-nums">{selectedPlan?.hourly_cost || 0} / hr</dd></div>
+            </dl>
+
+            <div className="vc-divider" />
+
+            <div className="flex items-end justify-between">
+              <div>
+                <div className="text-[11px] text-zinc-500">Balance after create</div>
+                <div className={`text-2xl font-extrabold tabular-nums ${afterCoins >= 0 ? 'text-white' : 'text-rose-300'}`}>
+                  {afterCoins.toFixed(2)}
+                </div>
+              </div>
+              {runtimeLabel && <div className="text-xs text-emerald-300 pb-1">Runs {runtimeLabel}</div>}
+            </div>
+
+            <button type="submit" disabled={!canCreate} className="vc-btn-primary w-full mt-5 py-3.5">
+              {busy ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Creating on fp.volyxhost.com…</>
+              ) : afterCoins < 0 ? (
+                'Not enough Coins'
+              ) : (
+                <><Coins className="w-4 h-4" /> Create server · {selectedPlan?.create_cost || 0} Coins</>
+              )}
+            </button>
+            {!name.trim() && <p className="text-[11px] text-zinc-500 text-center mt-2.5">Enter a server name to continue.</p>}
+            {afterCoins < 0 && (
+              <Link to="/afk" className="block text-[12px] text-violet-300 hover:text-violet-200 text-center mt-2.5">Earn free Coins →</Link>
+            )}
+          </aside>
         </form>
       )}
     </div>

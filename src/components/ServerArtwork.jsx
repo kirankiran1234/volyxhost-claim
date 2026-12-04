@@ -55,16 +55,20 @@ export function locationSubtitle(node) {
   return node.subtitle || node.location_long;
 }
 
+export function locationImage(node) {
+  const code = country(node);
+  return code === 'SG'
+    ? '/media/singapore.jpg'
+    : code === 'IN'
+    ? '/media/india.jpg'
+    : code === 'US'
+    ? '/media/us.jpg'
+    : null;
+}
+
 export function LocationArtwork({ node, ping }) {
   const code = country(node);
-  const src =
-    code === 'SG'
-      ? '/media/singapore.jpg'
-      : code === 'IN'
-      ? '/media/india.jpg'
-      : code === 'US'
-      ? '/media/us.jpg'
-      : null;
+  const src = locationImage(node);
 
   const alt =
     code === 'SG'
