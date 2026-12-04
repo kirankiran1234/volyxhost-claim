@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Cpu, Terminal, Heart, Check, Shield, TerminalSquare, FolderOpen, Archive,
-  Users, Plus, ArrowRight, Zap, Layers, MessageCircle, MemoryStick, HardDrive,
-  Gauge, Boxes, Puzzle, Globe2, Sparkles, Coins, Bot, Network, Gamepad2, LogIn,
+  ArrowRight, Cpu, MemoryStick, HardDrive, ShieldCheck, Puzzle, Coins, MousePointerClick,
+  Boxes, Gauge, Plus, Users, Globe2, Archive, MessageCircle, Activity, Minus,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { CountryFlag, locationImage, locationName, locationSubtitle } from '../components/ServerArtwork.jsx';
+import PixelIcon from '../components/PixelIcon.jsx';
+import { CountryFlag, locationName, locationSubtitle } from '../components/ServerArtwork.jsx';
 
 const FAQS = [
   {
@@ -32,24 +32,85 @@ const FAQS = [
   },
 ];
 
-const HOSTABLE = [
-  ['Minecraft Java', 'Paper, Spigot, Bukkit, Forge, Fabric, Vanilla', '/hero-minecraft.jpg', Gamepad2],
-  ['Minecraft Bedrock', 'Bedrock Dedicated Server, plus crossplay', null, Boxes],
-  ['Proxies', 'BungeeCord & Velocity for multi-server networks', null, Network],
-  ['Other games', 'Palworld, Rust, Garry’s Mod, CS2, TF2', '/media/rust.jpg', Gamepad2],
-  ['Applications', 'Node.js, Python and Discord bots', null, Bot],
-];
+// Approximate map anchor per country, in degrees (lat, lon).
+const MAP_POINTS = {
+  IN: [21, 78],
+  SG: [1.3, 103.8],
+  US: [39, -92],
+  DE: [50.1, 8.7],
+  GB: [51.5, -0.1],
+  AU: [-33.9, 151.2],
+};
 
-function SectionTitle({ eyebrow, title, accent, sub, center = false }) {
+function countryCode(node) {
+  const raw = String(node.country_code || '').trim().toUpperCase();
+  if (raw === 'USA') return 'US';
+  return raw;
+}
+
+function mapPos([lat, lon]) {
+  return { left: `${((lon + 180) / 360) * 100}%`, top: `${((82 - lat) / 139.2) * 100}%` };
+}
+
+function ConsolePreview() {
+  const lines = [
+    ['12:04:31', 'Starting minecraft server version 1.21.4'],
+    ['12:04:31', 'Loading properties'],
+    ['12:04:32', 'Preparing level "world"'],
+    ['12:04:34', 'Preparing spawn area: 100%'],
+    ['12:04:34', 'Done (3.12s)! For help, type "help"'],
+    ['12:05:02', 'Steve joined the game'],
+    ['12:05:09', '<Steve> anyone up for the nether?'],
+    ['12:05:17', 'Alex joined the game'],
+  ];
   return (
-    <div className={`${center ? 'text-center mx-auto' : ''} max-w-2xl mb-12`}>
-      {eyebrow && <div className="vl-eyebrow">{eyebrow}</div>}
-      <h2 className="vl-h2">
-        {title}
-        {accent && (<><br /><span className="vl-gradient-text">{accent}</span></>)}
-      </h2>
-      {sub && <p className="mt-4 text-[15px] leading-relaxed text-zinc-400">{sub}</p>}
+    <div className="ph-console">
+      <div className="ph-console-bar">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="ph-dot is-ok" />
+          <span className="text-[13px] font-medium text-[#ededed] truncate">survival-smp</span>
+          <span className="hidden sm:inline text-[12px] text-[#8a8a8a]">· Paper</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="ph-chip">CPU 18%</span>
+          <span className="ph-chip">RAM 1.9 / 4 GB</span>
+        </div>
+      </div>
+      <div className="ph-console-body">
+        {lines.map(([t, msg]) => (
+          <div key={t + msg} className="whitespace-nowrap overflow-hidden text-ellipsis">
+            <span className="text-[#5c5c5c]">[{t} </span>
+            <span className="text-[#5fbf6e]">INFO</span>
+            <span className="text-[#5c5c5c]">]: </span>
+            <span className={msg.startsWith('Done') ? 'text-[#eac971]' : ''}>{msg}</span>
+          </div>
+        ))}
+        <div className="mt-2 flex items-center gap-2 text-[#ededed]">
+          <span className="text-[#eac971]">&gt;</span> say welcome to the server!<span className="ph-caret" />
+        </div>
+      </div>
+      <div className="ph-console-foot">
+        {['Console', 'Files', 'Plugins', 'Backups', 'Settings'].map((tab, i) => (
+          <span key={tab} className={i === 0 ? 'text-[#ededed]' : ''}>{tab}</span>
+        ))}
+      </div>
     </div>
+  );
+}
+
+function UsageRing({ pct }) {
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  const value = Math.max(0, Math.min(100, Number(pct) || 0));
+  return (
+    <svg viewBox="0 0 128 128" className="w-36 h-36 -rotate-90">
+      <circle cx="64" cy="64" r={r} fill="none" stroke="#272727" strokeWidth="10" />
+      <circle
+        cx="64" cy="64" r={r} fill="none" stroke="#eac971" strokeWidth="10" strokeLinecap="round"
+        strokeDasharray={c} strokeDashoffset={c - (c * value) / 100}
+        style={{ transition: 'stroke-dashoffset 1s cubic-bezier(.19,1,.22,1)' }}
+      />
+    </svg>
   );
 }
 
@@ -62,226 +123,101 @@ export default function LandingPage() {
     api('/api/public/overview').then(setData).catch(() => {});
   }, []);
 
-  const stats = data?.stats || { total_users: 0, active_servers: 0, utilization_pct: 0, players_online: 0 };
+  const stats = data?.stats || { total_users: 0, active_servers: 0, utilization_pct: 0 };
   const defaults = data?.defaults || { ram_gb: 4, cpu_pct: 200, disk_gb: 10, max_ram_gb: 16, max_disk_gb: 30, renewal_hours: 48, renewal_cost: 500 };
   const discordUrl = data?.site?.discord_url || 'https://discord.gg/volyxhost';
   const panelUrl = data?.site?.panel_url || 'https://fp.volyxhost.com';
-  const nodes = data?.nodes || [];
+  const mainSite = data?.site?.main_website_url || 'https://volyxhost.com';
   const ctaLink = user ? '/dashboard' : '/auth';
-  const ctaLabel = user ? 'Open dashboard' : 'Create your free server';
 
-  const uniqueLocations = [];
+  const locations = [];
   const seen = new Set();
-  for (const n of nodes) {
+  for (const n of data?.nodes || []) {
     const key = locationName(n);
-    if (!seen.has(key)) { seen.add(key); uniqueLocations.push(n); }
+    if (!seen.has(key)) { seen.add(key); locations.push(n); }
   }
-  const locationList = uniqueLocations.map(locationName);
-  const locationSentence = locationList.length > 1
-    ? `${locationList.slice(0, -1).join(', ')} and ${locationList[locationList.length - 1]}`
-    : locationList[0];
+  const names = locations.map(locationName);
+  const nowIn = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
 
   return (
-    <div className="vl-root min-h-screen text-zinc-100">
+    <div className="ph-root">
       {/* Header */}
-      <header className="vl-header">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 h-[68px] flex items-center justify-between gap-6">
-          <Link to="/" className="flex items-center gap-2 shrink-0">
-            <img src="/volyxhost-logo.svg" alt="VolyxHost Free Panel" className="h-9 w-auto" />
+      <header className="ph-header">
+        <div className="ph-wrap h-16 flex items-center justify-between">
+          <Link to="/" aria-label="VolyxHost home">
+            <img src="/volyxhost-logo.svg" alt="VolyxHost Free Panel" className="h-8 w-auto" />
           </Link>
-          <nav className="hidden md:flex items-center gap-1 text-[13px] font-medium text-zinc-400">
-            <a href="#features" className="vl-nav-link">Features</a>
-            <a href="#hardware" className="vl-nav-link">Hardware</a>
-            <a href="#locations" className="vl-nav-link">Locations</a>
-            <a href="#faq" className="vl-nav-link">FAQ</a>
-            <a href={discordUrl} target="_blank" rel="noreferrer" className="vl-nav-link">Discord</a>
-          </nav>
-          <div className="flex items-center gap-2">
-            {!user && (
-              <Link to="/auth" className="hidden sm:inline-flex vl-btn-ghost">
-                <LogIn className="w-3.5 h-3.5" /> Log in
-              </Link>
-            )}
-            <Link to={ctaLink} className="vl-btn-primary vl-btn-sm">
-              {user ? 'Dashboard' : 'Get started'} <ArrowRight className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-5">
+            <a href={mainSite} target="_blank" rel="noreferrer" className="hidden sm:inline text-[13px] text-[#a3a3a3] hover:text-[#ededed] transition-colors">
+              volyxhost.com
+            </a>
+            <a href={discordUrl} target="_blank" rel="noreferrer" className="hidden sm:inline text-[13px] text-[#a3a3a3] hover:text-[#ededed] transition-colors">
+              Discord
+            </a>
+            <Link to={ctaLink} className="ph-btn-outline">
+              {user ? 'Dashboard' : 'Log in'}
             </Link>
           </div>
         </div>
       </header>
 
       {/* Hero */}
-      <section className="vl-hero">
-        <div className="vl-hero-bg" style={{ backgroundImage: 'url(/hero-minecraft.jpg)' }} />
-        <div className="vl-hero-shade" />
-        <div className="vl-grid-overlay" />
-        <div className="vl-glow vl-glow-a" />
-        <div className="vl-glow vl-glow-b" />
-
-        <div className="relative max-w-5xl mx-auto px-5 sm:px-8 pt-20 sm:pt-28 pb-20 text-center">
-          <div className="vl-pill mx-auto mb-8">
-            <span className="vl-live-dot" />
-            <span>Free game server hosting — no strings attached</span>
-          </div>
-
-          <h1 className="vl-h1">
-            Game servers.
+      <section className="ph-hero">
+        <div className="ph-hero-img" style={{ backgroundImage: 'url(/hero-minecraft.jpg)' }} />
+        <div className="ph-wrap relative text-center pt-24 sm:pt-32">
+          <h1 className="ph-h1">
+            <span className="text-[#eac971]">Free game servers.</span>
             <br />
-            <span className="vl-gradient-text">Actually free.</span>
+            No card. No catch.
           </h1>
-
-          <p className="mt-6 text-base sm:text-lg text-zinc-300/90 max-w-xl mx-auto leading-relaxed">
-            Spin up a high-clock AMD 4.3GHz server in minutes and play with friends.
-            Full panel access, real NVMe storage and no credit card, ever.
+          <p className="mt-5 text-[15px] sm:text-[17px] leading-relaxed text-[#cfcfcf] max-w-[30rem] mx-auto">
+            Launch a server on high-clock AMD hardware in under a minute, then invite your friends and play.
           </p>
-
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <Link to={ctaLink} className="vl-btn-primary vl-btn-lg">
-              {ctaLabel} <ArrowRight className="w-4 h-4" />
+          <div className="mt-9">
+            <Link to={ctaLink} className="ph-btn-gold">
+              {user ? 'Open your dashboard' : 'Create your server'}
             </Link>
-            <a href={discordUrl} target="_blank" rel="noreferrer" className="vl-btn-secondary vl-btn-lg">
-              <MessageCircle className="w-4 h-4" /> Join our Discord
-            </a>
           </div>
+          {nowIn && <p className="mt-4 text-[12px] text-[#a3a3a3]">Now in {nowIn}</p>}
 
-          {locationSentence && (
-            <div className="mt-6 text-xs text-zinc-400">
-              Now live in <span className="text-zinc-200 font-medium">{locationSentence}</span>
-            </div>
-          )}
-
-          <div className="mt-16 grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto">
+          <ul className="mt-36 sm:mt-48 flex justify-center gap-3 sm:gap-4">
             {[
-              [Cpu, 'AMD 4.3GHz CPUs', 'High single-thread clocks for smooth ticks', 'is-violet'],
-              [Terminal, 'Full access', 'Console, files, SFTP, plugins & backups', 'is-cyan'],
-              [Heart, 'Free, forever', 'No trials, no card, no surprise bills', 'is-rose'],
-            ].map(([Icon, title, desc, tone]) => (
-              <div key={title} className="vl-hero-tile">
-                <div className={`vl-icon-badge ${tone}`}><Icon className="w-5 h-5" /></div>
-                <div className="text-[13px] font-semibold tracking-wide text-white uppercase">{title}</div>
-                <div className="text-xs text-zinc-400 mt-1.5 leading-relaxed">{desc}</div>
-              </div>
+              ['chip', '#a48cff', 'AMD 4.3GHz CPUs'],
+              ['prompt', '#eac971', 'Full access'],
+              ['heart', '#f2668b', 'Free, forever'],
+            ].map(([icon, color, label]) => (
+              <li key={label} className="ph-tile">
+                <PixelIcon name={icon} color={color} className="w-full max-w-[104px] h-auto" />
+                <span>{label}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </section>
 
-      {/* Hardware strip */}
-      <section id="hardware" className="relative border-y border-white/[0.06] bg-[#0a0b12]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 grid lg:grid-cols-[1fr_2fr] gap-10 items-center">
+      {/* Hardware */}
+      <section className="ph-wrap pt-24">
+        <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
+          <ConsolePreview />
           <div>
-            <div className="vl-eyebrow">Hardware</div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white leading-tight">
-              Serious hardware,
+            <h2 className="ph-h2">
+              …on every single node.
               <br />
-              <span className="text-zinc-500">in every single node.</span>
+              <span className="text-[#eac971]">Nothing held back.</span>
             </h2>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-px rounded-2xl overflow-hidden border border-white/[0.07] bg-white/[0.07]">
-            {[
-              [Cpu, 'CPU', 'AMD 4.3GHz', `Up to ${defaults.cpu_pct}% per server`],
-              [MemoryStick, 'Memory', `${defaults.ram_gb} GB free`, `Scale to ${defaults.max_ram_gb} GB`],
-              [HardDrive, 'Storage', `${defaults.disk_gb} GB NVMe`, `Scale to ${defaults.max_disk_gb} GB`],
-              [Shield, 'Protection', 'DDoS shield', 'Always-on mitigation'],
-            ].map(([Icon, label, value, note]) => (
-              <div key={label} className="bg-[#0d0f18] p-5 sm:p-6">
-                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 mb-3">
-                  <Icon className="w-3.5 h-3.5 text-violet-300" /> {label}
-                </div>
-                <div className="text-lg sm:text-xl font-bold text-white">{value}</div>
-                <div className="text-xs text-zinc-500 mt-1">{note}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Features */}
-      <section id="features" className="max-w-7xl mx-auto px-5 sm:px-8 py-24">
-        <SectionTitle
-          eyebrow="Features"
-          title="All the features"
-          accent="you could possibly need."
-          sub="Everything you expect from a paid game host, included free out of the box."
-        />
-
-        <div className="grid md:grid-cols-3 gap-5">
-          {[
-            [Zap, 'Free forever', 'You won’t have to pay a single penny to run a server. No trials, no credit card, no catch — just earn free Credits to keep it online.', 'is-amber'],
-            [Layers, 'Full-featured panel', 'Powered by VolyxHost’s custom fp.volyxhost.com panel — manage console, plugins, files, backups & settings in one place.', 'is-violet'],
-            [Shield, 'DDoS protection', 'Always-on mitigation across our nodes keeps your worlds and community online without paid add-ons.', 'is-emerald'],
-          ].map(([Icon, title, desc, tone]) => (
-            <div key={title} className="vl-feature">
-              <div className={`vl-icon-badge ${tone}`}><Icon className="w-5 h-5" /></div>
-              <h3 className="text-lg font-semibold text-white mt-5 mb-2">{title}</h3>
-              <p className="text-sm text-zinc-400 leading-relaxed">{desc}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="vl-included mt-5">
-          <div className="shrink-0">
-            <div className="text-sm text-zinc-400">Included with</div>
-            <div className="text-lg font-bold vl-gradient-text">every server</div>
-          </div>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4 flex-1">
-            {[
-              [MemoryStick, `${defaults.ram_gb}GB RAM`],
-              [HardDrive, `${defaults.disk_gb}GB NVMe storage`],
-              [Boxes, 'Install any version'],
-              [Gauge, 'Upgrade at any time'],
-              [Puzzle, 'One-click plugins & mods'],
-              [Plus, 'Create extra ports'],
-              [Users, 'Invite subusers'],
-              [Globe2, 'Free subdomains'],
-            ].map(([Icon, item]) => (
-              <div key={item} className="flex items-center gap-2.5 text-[13px] text-zinc-200">
-                <span className="vl-mini-icon"><Icon className="w-3.5 h-3.5" /></span>
-                <span>{item}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Panel tools */}
-      <section className="relative border-y border-white/[0.06] bg-[#0a0b12] overflow-hidden">
-        <div className="vl-glow vl-glow-c" />
-        <div className="relative max-w-7xl mx-auto px-5 sm:px-8 py-24">
-          <SectionTitle
-            eyebrow="Control panel"
-            title="Managing a free server"
-            accent="without the compromises."
-            sub="A free server is not a cut-down panel. You get full VolyxHost panel controls on day one."
-          />
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              [TerminalSquare, 'Console & power', 'Start, stop, restart and send commands from the browser with live streaming console output.'],
-              [FolderOpen, 'File manager', 'Browse, upload, edit and unzip server files directly in the panel — no FTP client needed.'],
-              [Archive, 'Backups & schedules', 'Snapshot before risky upgrades and automate restarts or commands on a schedule.'],
-              [Users, 'Subusers & subdomains', 'Invite staff with granular permissions and give players a clean subdomain instead of a raw IP.'],
-            ].map(([Icon, t, d]) => (
-              <div key={t} className="vl-card-soft">
-                <Icon className="w-5 h-5 text-violet-300 mb-4" />
-                <h3 className="text-[15px] font-semibold text-white mb-1.5">{t}</h3>
-                <p className="text-[13px] text-zinc-400 leading-relaxed">{d}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* How it works */}
-          <div className="mt-20">
-            <h3 className="text-xl sm:text-2xl font-bold text-white mb-8">Online in four steps</h3>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 vl-steps-row">
+            <div className="ph-card mt-7 grid grid-cols-2">
               {[
-                ['Sign in', 'Create an account in seconds. Your fp.volyxhost.com panel login is provisioned automatically.'],
-                ['Pick your software', 'Minecraft Java or Bedrock, proxy software, another supported game, or an application egg.'],
-                ['Set your resources', 'Start from the free allocation and add RAM, CPU, disk, ports or subusers with Credits anytime.'],
-                ['Play', 'Share your address with friends and manage everything from the panel.'],
-              ].map(([title, desc], i) => (
-                <div key={title} className="vl-step">
-                  <div className="vl-step-num">{String(i + 1).padStart(2, '0')}</div>
-                  <h4 className="text-[15px] font-semibold text-white mb-1.5">{title}</h4>
-                  <p className="text-[13px] text-zinc-400 leading-relaxed">{desc}</p>
+                [Cpu, '#a48cff', 'Processor', 'AMD 4.3GHz', 'High single-core clock'],
+                [MemoryStick, '#6fa8f2', 'Memory', `Up to ${defaults.max_ram_gb} GB`, `${defaults.ram_gb} GB free to start`],
+                [HardDrive, '#eac971', 'Storage', 'NVMe SSD', `Up to ${defaults.max_disk_gb} GB per server`],
+                [ShieldCheck, '#5fbf6e', 'Protection', 'DDoS filtered', 'Always on, every port'],
+              ].map(([Icon, color, label, value, note], i) => (
+                <div key={label} className={`p-5 sm:p-6 ${i % 2 === 0 ? 'border-r border-[#272727]' : ''} ${i < 2 ? 'border-b border-[#272727]' : ''}`}>
+                  <div className="flex items-center gap-1.5 text-[12px] text-[#8a8a8a]">
+                    <Icon className="w-3.5 h-3.5" style={{ color }} /> {label}
+                  </div>
+                  <div className="mt-2 text-[19px] sm:text-[21px] font-semibold text-[#ededed] tracking-tight">{value}</div>
+                  <div className="mt-0.5 text-[12px] text-[#8a8a8a]">{note}</div>
                 </div>
               ))}
             </div>
@@ -289,215 +225,187 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* What you can host */}
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-24">
-        <SectionTitle
-          eyebrow="Software"
-          title="Host what you want."
-          accent="One click to install."
-          sub="Every option below is a one-click install from the create-server page."
-        />
-        <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {HOSTABLE.map(([t, d, img, Icon]) => (
-            <div key={t} className="vl-game">
-              <div className="vl-game-art">
-                {img && <img src={img} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
-                <Icon className="vl-game-icon" />
-              </div>
-              <div className="p-4">
-                <div className="text-sm font-semibold text-white">{t}</div>
-                <div className="text-xs text-zinc-400 mt-1 leading-relaxed">{d}</div>
-              </div>
+      {/* Features */}
+      <section className="ph-wrap pt-32">
+        <h2 className="ph-h2">
+          Everything you need
+          <br />
+          <span className="text-[#eac971]">to run your world…</span>
+        </h2>
+        <div className="mt-8 grid md:grid-cols-3 gap-3">
+          {[
+            [Puzzle, 'Plugins & versions', 'Install plugins and switch between Paper, Forge, Fabric or Vanilla from the panel — no FTP, no manual uploads.'],
+            [Coins, 'Paid for with Credits', `Earn Credits from daily rewards, the AFK page and referrals. ${defaults.renewal_cost} Credits keeps a server online for ${defaults.renewal_hours} hours.`],
+            [MousePointerClick, 'One-click tools', 'Backups, subdomains, extra ports and subusers are a click away, with Bedrock crossplay for your Java world.'],
+          ].map(([Icon, title, body]) => (
+            <div key={title} className="ph-card ph-feature">
+              <Icon className="ph-feature-bg" strokeWidth={1.25} />
+              <h3 className="text-[15px] font-medium text-[#ededed]">{title}</h3>
+              <p className="mt-2 text-[14px] leading-relaxed text-[#a3a3a3]">{body}</p>
             </div>
           ))}
+        </div>
+        <div className="ph-card mt-3 p-6 flex flex-col lg:flex-row lg:items-center gap-6 lg:gap-12">
+          <div className="shrink-0 text-[14px] leading-snug">
+            <div className="text-[#ededed] font-medium">Included with</div>
+            <div className="text-[#eac971]">every server</div>
+          </div>
+          <ul className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3.5 flex-1 text-[13px] text-[#cfcfcf]">
+            {[
+              [MemoryStick, `${defaults.ram_gb}GB RAM`],
+              [HardDrive, `${defaults.disk_gb}GB NVMe storage`],
+              [Boxes, 'Install any version'],
+              [Gauge, 'Upgrade at any time'],
+              [Archive, 'Backups & schedules'],
+              [Plus, 'Create extra ports'],
+              [Users, 'Invite subusers'],
+              [Globe2, 'Free subdomain'],
+            ].map(([Icon, label]) => (
+              <li key={label} className="flex items-center gap-2.5">
+                <Icon className="w-4 h-4 text-[#eac971] shrink-0" /> {label}
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
       {/* Locations */}
-      <section id="locations" className="border-y border-white/[0.06] bg-[#0a0b12]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-24">
-          <SectionTitle
-            eyebrow="Network"
-            title={`${uniqueLocations.length || 'Multiple'} locations`}
-            accent="close to your players."
-            sub="Pick where your server lives when you create it — every region runs the same hardware, all free."
-          />
-          {uniqueLocations.length === 0 ? (
-            <div className="vl-card-soft text-sm text-zinc-400">Locations are loading…</div>
-          ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {uniqueLocations.map((node) => {
-                const img = locationImage(node);
-                const load = node.memory > 0 ? Math.min(100, Math.round(((node.memory_allocated || 0) / node.memory) * 100)) : null;
+      <section className="ph-wrap pt-32" id="locations">
+        <h2 className="ph-h2">
+          {locations.length || 'Multiple'} locations for <span className="text-[#eac971]">low-latency play</span>
+        </h2>
+        <p className="mt-4 text-[14px] leading-relaxed text-[#a3a3a3] max-w-md">
+          Pick where your server lives when you create it{nowIn ? ` — ${nowIn}` : ''}. Same hardware everywhere, all free.
+        </p>
+        <div className="mt-8 grid lg:grid-cols-5 gap-3">
+          <div className="ph-card lg:col-span-3 p-5 sm:p-6 relative overflow-hidden min-h-[260px]">
+            <div className="text-[12px] text-[#8a8a8a]">Free server locations</div>
+            <div className="ph-map mt-4">
+              <img src="/media/world-dots.svg" alt="" className="absolute inset-0 w-full h-full opacity-[0.13]" />
+              {locations.map((node) => {
+                const pt = MAP_POINTS[countryCode(node)];
+                if (!pt) return null;
                 return (
-                  <div key={node.ptero_node_id} className="vl-location">
-                    <div className="vl-location-art">
-                      {img && <img src={img} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
-                      <span className={`vl-status ${node.maintenance ? 'is-off' : ''}`}>
-                        <span className="vl-live-dot" /> {node.maintenance ? 'Maintenance' : 'Online'}
-                      </span>
-                    </div>
-                    <div className="p-5">
-                      <div className="flex items-center gap-3">
-                        <CountryFlag node={node} />
-                        <div>
-                          <div className="text-[15px] font-semibold text-white">{locationName(node)}</div>
-                          <div className="text-xs text-zinc-400">{locationSubtitle(node)}</div>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5 mt-4">
-                        <span className="vl-tag">Free servers</span>
-                        <span className="vl-tag">AMD 4.3GHz</span>
-                        {node.region_label && <span className="vl-tag">{node.region_label}</span>}
-                      </div>
-                      {load !== null && (
-                        <div className="mt-4">
-                          <div className="flex justify-between text-[11px] text-zinc-500 mb-1.5">
-                            <span>Capacity used</span><span>{load}%</span>
-                          </div>
-                          <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-                            <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-400" style={{ width: `${Math.max(load, 3)}%` }} />
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                  <div key={node.ptero_node_id} className="ph-pin" style={mapPos(pt)}>
+                    <span className={`ph-pin-dot ${node.maintenance ? 'is-warn' : ''}`} />
+                    <span className="ph-pin-label">{locationName(node)}</span>
                   </div>
                 );
               })}
             </div>
-          )}
+          </div>
+          <div className="ph-card lg:col-span-2 flex flex-col">
+            {locations.length === 0 && <div className="p-5 text-[13px] text-[#8a8a8a]">Loading locations…</div>}
+            {locations.map((node) => (
+              <div key={node.ptero_node_id} className="px-5 py-4 border-b border-[#272727]">
+                <div className="flex items-center gap-3">
+                  <CountryFlag node={node} />
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-medium text-[#ededed]">{locationName(node)}</div>
+                    <div className="text-[12px] text-[#8a8a8a] truncate">{locationSubtitle(node)}</div>
+                  </div>
+                  <span className={`ml-auto flex items-center gap-1.5 text-[12px] ${node.maintenance ? 'text-[#f0964d]' : 'text-[#5fbf6e]'}`}>
+                    <span className={`ph-dot ${node.maintenance ? 'is-warn' : 'is-ok'}`} />
+                    {node.maintenance ? 'Maintenance' : 'Online'}
+                  </span>
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5 pl-[50px]">
+                  <span className="ph-chip">Free servers</span>
+                  {node.region_label && <span className="ph-chip">{node.region_label}</span>}
+                </div>
+              </div>
+            ))}
+            <a href={discordUrl} target="_blank" rel="noreferrer" className="mt-auto px-5 py-4 flex items-center justify-between text-[13px] text-[#a3a3a3] hover:text-[#ededed] transition-colors">
+              More locations on the way. Tell us where you want one.
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </a>
+          </div>
         </div>
       </section>
 
-      {/* Stats + economy */}
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-24">
-        <div className="vl-stats">
-          {[
-            [`${stats.utilization_pct}%`, 'resources utilised'],
-            [Number(stats.total_users).toLocaleString(), 'registered accounts'],
-            [Number(stats.active_servers).toLocaleString(), 'servers running'],
-            ['100%', 'free to use, for everyone'],
-          ].map(([value, label]) => (
-            <div key={label} className="vl-stat">
-              <div className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white">{value}</div>
-              <div className="text-xs sm:text-sm text-zinc-400 mt-2">{label}</div>
+      {/* Numbers */}
+      <section className="ph-wrap pt-32">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="ph-card p-6 flex flex-col items-center justify-center md:row-span-2">
+            <div className="relative">
+              <UsageRing pct={stats.utilization_pct} />
+              <div className="absolute inset-0 flex items-center justify-center text-[28px] font-semibold text-[#ededed]">
+                {stats.utilization_pct}%
+              </div>
             </div>
-          ))}
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-5 mt-5">
-          <div className="vl-card-soft">
-            <div className="vl-icon-badge is-amber"><Coins className="w-5 h-5" /></div>
-            <h3 className="text-lg font-semibold text-white mt-5 mb-2">Renewals & free Credits</h3>
-            <p className="text-sm text-zinc-400 leading-relaxed">
-              Free servers are allocated in {defaults.renewal_hours}-hour blocks and renewed for {defaults.renewal_cost} Credits — earned free via
-              Daily Rewards, the AFK page, ShortLinks and Referrals. If a renewal expires your server is stopped, never deleted.
-            </p>
+            <div className="mt-4 text-[14px] text-[#a3a3a3] text-center leading-snug">resources<br />utilised</div>
           </div>
-          <div className="vl-card-soft">
-            <div className="vl-icon-badge is-violet"><Sparkles className="w-5 h-5" /></div>
-            <h3 className="text-lg font-semibold text-white mt-5 mb-2">Realistic sizing</h3>
-            <p className="text-sm text-zinc-400 leading-relaxed">
-              Every free account starts with {defaults.ram_gb} GB RAM and {defaults.disk_gb} GB NVMe storage, and single servers can scale up to{' '}
-              {defaults.max_ram_gb} GB RAM, {defaults.max_disk_gb} GB disk and {defaults.cpu_pct}% CPU.
-            </p>
+          <div className="ph-card p-6 text-center flex flex-col justify-center">
+            <div className="text-[40px] font-semibold tracking-tight text-[#ededed] leading-none">{Number(stats.total_users).toLocaleString()}</div>
+            <div className="mt-2 text-[14px] text-[#a3a3a3]">players signed up</div>
+          </div>
+          <div className="ph-gold-card md:row-span-2">
+            <img src="/hero-minecraft.jpg" alt="" className="ph-gold-img" />
+            <div className="relative text-center pt-8">
+              <div className="text-[40px] font-semibold tracking-tight text-[#ededed] leading-none">100%</div>
+              <div className="mt-2 text-[14px] text-[#ededed]/85">free to use, for everyone</div>
+            </div>
+          </div>
+          <div className="ph-card p-6 text-center flex flex-col justify-center">
+            <div className="text-[40px] font-semibold tracking-tight text-[#ededed] leading-none">{Number(stats.active_servers).toLocaleString()}</div>
+            <div className="mt-2 text-[14px] text-[#a3a3a3] flex items-center justify-center gap-1.5">
+              <Activity className="w-3.5 h-3.5 text-[#5fbf6e]" /> servers running
+            </div>
           </div>
         </div>
       </section>
 
       {/* FAQ */}
-      <section id="faq" className="border-t border-white/[0.06]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-24 grid lg:grid-cols-[1fr_1.6fr] gap-12">
-          <div>
-            <div className="vl-eyebrow">FAQ</div>
-            <h2 className="vl-h2">Questions,<br /><span className="vl-gradient-text">answered.</span></h2>
-            <p className="mt-4 text-[15px] text-zinc-400 leading-relaxed max-w-sm">
-              Can’t find what you’re looking for? Our community and staff are on Discord.
-            </p>
-            <a href={discordUrl} target="_blank" rel="noreferrer" className="vl-btn-secondary mt-6 inline-flex">
-              <MessageCircle className="w-4 h-4" /> Ask on Discord
-            </a>
-          </div>
-          <div className="space-y-3">
-            {FAQS.map((item, i) => {
-              const isOpen = openFaq === i;
-              return (
-                <div key={item.q} className={`vl-faq ${isOpen ? 'is-open' : ''}`}>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => setOpenFaq(isOpen ? -1 : i)}
-                    className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left text-[15px] font-semibold text-white"
-                  >
-                    <span>{item.q}</span>
-                    <span className="vl-faq-icon"><Plus className="w-4 h-4" /></span>
-                  </button>
-                  {isOpen && (
-                    <div className="px-6 pb-5 -mt-1 text-sm text-zinc-400 leading-relaxed">{item.a}</div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+      <section className="ph-wrap pt-32" id="faq">
+        <h2 className="ph-h2 text-center">
+          Questions? <span className="text-[#eac971]">Answers.</span>
+        </h2>
+        <div className="ph-card mt-8 max-w-3xl mx-auto overflow-hidden">
+          {FAQS.map((item, i) => {
+            const open = openFaq === i;
+            return (
+              <div key={item.q} className={i ? 'border-t border-[#272727]' : ''}>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpenFaq(open ? -1 : i)}
+                  className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left text-[15px] text-[#ededed] hover:bg-[#1e1e1e] transition-colors"
+                >
+                  {item.q}
+                  {open ? <Minus className="w-4 h-4 text-[#eac971] shrink-0" /> : <Plus className="w-4 h-4 text-[#8a8a8a] shrink-0" />}
+                </button>
+                {open && <p className="px-6 pb-5 -mt-1 text-[14px] leading-relaxed text-[#a3a3a3]">{item.a}</p>}
+              </div>
+            );
+          })}
         </div>
       </section>
 
-      {/* CTA band */}
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 pb-24">
-        <div className="vl-cta">
-          <div className="vl-grid-overlay" />
-          <div className="relative">
-            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.05]">
-              Your server is
-              <br />
-              <span className="vl-gradient-text">one click away.</span>
-            </h2>
-            <p className="mt-4 text-zinc-300/90 max-w-md">Sign up, pick a game and be online in minutes. No card required.</p>
+      {/* Support */}
+      <section className="ph-wrap pt-28 pb-10">
+        <div className="ph-card px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="text-[15px] font-medium text-[#ededed]">Need support?</div>
+            <div className="text-[13px] text-[#a3a3a3]">Check the service status or talk to the team on Discord.</div>
           </div>
-          <div className="relative flex flex-col sm:flex-row gap-3">
-            <Link to={ctaLink} className="vl-btn-primary vl-btn-lg">
-              {ctaLabel} <ArrowRight className="w-4 h-4" />
+          <div className="flex gap-2">
+            <Link to="/status" className="ph-btn-outline">
+              <Activity className="w-3.5 h-3.5" /> Status
             </Link>
-            <a href={panelUrl} target="_blank" rel="noreferrer" className="vl-btn-secondary vl-btn-lg">
-              Game panel
+            <a href={discordUrl} target="_blank" rel="noreferrer" className="ph-btn-discord">
+              <MessageCircle className="w-3.5 h-3.5" /> Discord
             </a>
           </div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-white/[0.06] bg-[#08090e]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 grid sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr] gap-10">
-          <div>
-            <img src="/volyxhost-logo.svg" alt="VolyxHost" className="h-8 w-auto" />
-            <p className="text-sm text-zinc-500 mt-4 max-w-xs leading-relaxed">
-              Free game server hosting on high-clock AMD hardware. Built for players by developers.
-            </p>
-          </div>
-          <div>
-            <div className="vl-footer-head">Product</div>
-            <Link to={ctaLink} className="vl-footer-link">Dashboard</Link>
-            <a href={panelUrl} target="_blank" rel="noreferrer" className="vl-footer-link">Game panel</a>
-            <a href="#features" className="vl-footer-link">Features</a>
-          </div>
-          <div>
-            <div className="vl-footer-head">Support</div>
-            <a href={discordUrl} target="_blank" rel="noreferrer" className="vl-footer-link">Discord</a>
-            <Link to="/status" className="vl-footer-link">Service status</Link>
-            <a href="#faq" className="vl-footer-link">FAQ</a>
-          </div>
-          <div>
-            <div className="vl-footer-head">Legal</div>
-            <Link to="/tos" className="vl-footer-link">Terms of Service</Link>
-            <Link to="/policy" className="vl-footer-link">Privacy Policy</Link>
-          </div>
-        </div>
-        <div className="border-t border-white/[0.06]">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
-            <span>© {new Date().getFullYear()} VolyxHost Free Panel. All rights reserved.</span>
-            <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-400" /> All systems free, forever.</span>
-          </div>
-        </div>
+      <footer className="ph-wrap border-t border-[#272727] py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-[#8a8a8a]">
+        <span>© {new Date().getFullYear()} VolyxHost · Free Panel</span>
+        <nav className="flex items-center gap-5">
+          <a href={panelUrl} target="_blank" rel="noreferrer" className="hover:text-[#ededed] transition-colors">Game Panel</a>
+          <Link to="/tos" className="hover:text-[#ededed] transition-colors">Terms of Service</Link>
+          <Link to="/policy" className="hover:text-[#ededed] transition-colors">Privacy Policy</Link>
+        </nav>
       </footer>
     </div>
   );

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, Search, Check, Cpu, MemoryStick, HardDrive, Coins, Clock,
-  RefreshCw, MapPin, Gamepad2, Package, Server, AlertTriangle, Sparkles, Wallet, Loader2,
+  RefreshCw, MapPin, Gamepad2, Package, Server, AlertTriangle, Wallet, Loader2,
 } from 'lucide-react';
 import { api, fmtGiB } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -207,13 +207,13 @@ export default function CreateServerPage() {
             <ArrowLeft className="w-3.5 h-3.5" /> Servers
           </Link>
           <h1 className="vc-title">Create your server</h1>
-          <p className="text-sm text-zinc-400 mt-1.5">Choose a region, pick your game and you’re live in under a minute.</p>
+          <p className="text-sm text-[#a3a3a3] mt-1.5">Choose a region, pick your game and you’re live in under a minute.</p>
         </div>
         <div className="vc-balance">
-          <Wallet className="w-4 h-4 text-amber-300" />
+          <Wallet className="w-4 h-4 text-[#eac971]" />
           <div>
-            <div className="text-[10px] uppercase tracking-[0.14em] text-zinc-500 font-semibold">Balance</div>
-            <div className="text-sm font-bold text-white tabular-nums">{userCoins.toFixed(2)} Coins</div>
+            <div className="text-[10px] uppercase tracking-[0.14em] text-[#8a8a8a] font-semibold">Balance</div>
+            <div className="text-sm font-semibold text-[#ededed] tabular-nums">{userCoins.toFixed(2)} Coins</div>
           </div>
         </div>
       </div>
@@ -229,9 +229,9 @@ export default function CreateServerPage() {
                   {step > num ? <Check className="w-4 h-4" /> : <Icon className="w-4 h-4" />}
                 </span>
                 <span className="min-w-0 text-left">
-                  <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">Step {num}</span>
-                  <span className="block text-sm font-semibold text-white truncate">{label}</span>
-                  <span className="hidden sm:block text-[11px] text-zinc-400 truncate">{stepValue[num] || 'Not selected'}</span>
+                  <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8a8a8a]">Step {num}</span>
+                  <span className="block text-sm font-semibold text-[#ededed] truncate">{label}</span>
+                  <span className="hidden sm:block text-[11px] text-[#a3a3a3] truncate">{stepValue[num] || 'Not selected'}</span>
                 </span>
               </button>
             </li>
@@ -240,8 +240,8 @@ export default function CreateServerPage() {
       </ol>
 
       {loading ? (
-        <div className="vc-panel p-12 flex flex-col items-center gap-3 text-sm text-zinc-400">
-          <Loader2 className="w-6 h-6 animate-spin text-violet-300" />
+        <div className="vc-panel p-12 flex flex-col items-center gap-3 text-sm text-[#a3a3a3]">
+          <Loader2 className="w-6 h-6 animate-spin text-[#eac971]" />
           Loading locations, software & plans…
         </div>
       ) : (
@@ -251,7 +251,7 @@ export default function CreateServerPage() {
             <div className="vc-panel vc-name">
               <span className="vc-name-icon"><Server className="w-5 h-5" /></span>
               <div className="flex-1 min-w-0">
-                <label htmlFor="server-name" className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 mb-1">Server name</label>
+                <label htmlFor="server-name" className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8a8a8a] mb-1">Server name</label>
                 <input
                   id="server-name"
                   autoComplete="off"
@@ -266,8 +266,8 @@ export default function CreateServerPage() {
             </div>
 
             {error && (
-              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[13px] text-rose-200">
-                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-rose-300" /> {error}
+              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#ea5a50]/10 border border-[#ea5a50]/30 text-[13px] text-[#f3a29b]">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-[#ea5a50]" /> {error}
               </div>
             )}
 
@@ -290,7 +290,7 @@ export default function CreateServerPage() {
                 </div>
 
                 {catalog.nodes.length === 0 ? (
-                  <div className="vc-panel p-6 text-sm text-amber-300">
+                  <div className="vc-panel p-6 text-sm text-[#eac971]">
                     No nodes synced yet. An admin needs to sync nodes in Admin → Panel &amp; Nodes.
                   </div>
                 ) : (
@@ -320,8 +320,8 @@ export default function CreateServerPage() {
                             <div className="flex items-center gap-3">
                               <CountryFlag node={node} />
                               <div className="min-w-0">
-                                <div className="text-[15px] font-bold text-white truncate">{locationName(node)}</div>
-                                <div className="text-[11px] text-zinc-400 truncate">{locationSubtitle(node)}</div>
+                                <div className="text-[15px] font-semibold text-[#ededed] truncate">{locationName(node)}</div>
+                                <div className="text-[11px] text-[#a3a3a3] truncate">{locationSubtitle(node)}</div>
                               </div>
                               {disabled && <span className="ml-auto vc-badge is-amber">MAINTENANCE</span>}
                             </div>
@@ -331,10 +331,10 @@ export default function CreateServerPage() {
                             </div>
                             <div className="mt-4">
                               <div className="flex justify-between text-[11px] mb-1.5">
-                                <span className={disabled ? 'text-rose-300' : 'text-zinc-400'}>
+                                <span className={disabled ? 'text-[#ea5a50]' : 'text-[#a3a3a3]'}>
                                   {disabled ? 'Unavailable — under maintenance' : `${used}/${maxSlots} slots used`}
                                 </span>
-                                {!disabled && <span className="text-emerald-300">{node.free_allocations} ports free</span>}
+                                {!disabled && <span className="text-[#5fbf6e]">{node.free_allocations} ports free</span>}
                               </div>
                               <div className="vc-meter"><span style={{ width: `${Math.max(pct, 2)}%` }} /></div>
                             </div>
@@ -360,7 +360,7 @@ export default function CreateServerPage() {
                     <h2>Pick your server software</h2>
                     <p>Real games, your world — one click to install.</p>
                   </div>
-                  <span className="text-xs text-zinc-500">{filteredEggs.length} available</span>
+                  <span className="text-xs text-[#8a8a8a]">{filteredEggs.length} available</span>
                 </div>
 
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -377,7 +377,7 @@ export default function CreateServerPage() {
                     ))}
                   </div>
                   <div className="relative w-full lg:w-72">
-                    <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Search className="w-4 h-4 text-[#8a8a8a] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       className="vc-search"
@@ -411,15 +411,15 @@ export default function CreateServerPage() {
                           <span className="vc-game-cat">{egg.category || 'Game Servers'}</span>
                         </div>
                         <div className="px-4 pb-4 -mt-3 relative">
-                          <div className="text-sm font-semibold text-white truncate">{egg.name}</div>
-                          <div className="text-[11px] text-zinc-400 truncate mt-0.5">{egg.nest_name}</div>
+                          <div className="text-sm font-semibold text-[#ededed] truncate">{egg.name}</div>
+                          <div className="text-[11px] text-[#a3a3a3] truncate mt-0.5">{egg.nest_name}</div>
                         </div>
                       </button>
                     );
                   })}
                 </div>
                 {filteredEggs.length === 0 && (
-                  <div className="vc-panel p-10 text-center text-sm text-zinc-400">No software matches your search. Try a different name or category.</div>
+                  <div className="vc-panel p-10 text-center text-sm text-[#a3a3a3]">No software matches your search. Try a different name or category.</div>
                 )}
 
                 <div className="flex justify-between">
@@ -442,7 +442,7 @@ export default function CreateServerPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2 min-[1400px]:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 min-[87.5rem]:grid-cols-3 gap-4">
                   {(catalog.plans || []).map((plan) => {
                     const selected = selectedPlanId === plan.id;
                     const canAfford = userCoins >= plan.create_cost;
@@ -456,27 +456,27 @@ export default function CreateServerPage() {
                         className={`vc-plan ${featured ? 'is-featured' : ''}`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-base font-bold text-white">{plan.name}</span>
+                          <span className="text-base font-semibold text-[#ededed]">{plan.name}</span>
                           {plan.badge ? (
-                            <span className="vc-badge is-violet"><Sparkles className="w-3 h-3" /> {plan.badge}</span>
+                            <span className="vc-badge is-gold">{plan.badge}</span>
                           ) : (
                             <span className="vc-check is-inline">{selected ? <Check className="w-3.5 h-3.5" /> : null}</span>
                           )}
                         </div>
-                        {plan.description && <p className="text-xs text-zinc-400 mt-2 leading-relaxed">{plan.description}</p>}
+                        {plan.description && <p className="text-xs text-[#a3a3a3] mt-2 leading-relaxed">{plan.description}</p>}
 
                         <div className="mt-5 flex items-baseline gap-1.5">
-                          <span className="text-3xl font-extrabold tracking-tight text-white tabular-nums">{plan.hourly_cost}</span>
-                          <span className="text-sm text-zinc-400">Coins / hour</span>
+                          <span className="text-3xl font-semibold tracking-tight text-[#ededed] tabular-nums">{plan.hourly_cost}</span>
+                          <span className="text-sm text-[#a3a3a3]">Coins / hour</span>
                         </div>
-                        <div className={`text-xs mt-1 ${canAfford ? 'text-zinc-500' : 'text-rose-300'}`}>
+                        <div className={`text-xs mt-1 ${canAfford ? 'text-[#8a8a8a]' : 'text-[#ea5a50]'}`}>
                           + {plan.create_cost} Coins to create{!canAfford && ' · not enough Coins'}
                         </div>
 
                         <ul className="mt-5 space-y-2.5 text-[13px]">
-                          <li className="vc-spec"><MemoryStick className="w-4 h-4 text-violet-300" /> <span className="font-semibold text-white">{fmtGiB(plan.ram_mb)} GB</span> RAM</li>
-                          <li className="vc-spec"><Cpu className="w-4 h-4 text-cyan-300" /> <span className="font-semibold text-white">{(plan.cpu_pct / 100).toFixed(1)} vCore</span> ({plan.cpu_pct}%)</li>
-                          <li className="vc-spec"><HardDrive className="w-4 h-4 text-amber-300" /> <span className="font-semibold text-white">{fmtGiB(plan.disk_mb)} GB</span> NVMe</li>
+                          <li className="vc-spec"><MemoryStick className="w-4 h-4 text-[#eac971]" /> <span className="font-semibold text-[#ededed]">{fmtGiB(plan.ram_mb)} GB</span> RAM</li>
+                          <li className="vc-spec"><Cpu className="w-4 h-4 text-[#6fa8f2]" /> <span className="font-semibold text-[#ededed]">{(plan.cpu_pct / 100).toFixed(1)} vCore</span> ({plan.cpu_pct}%)</li>
+                          <li className="vc-spec"><HardDrive className="w-4 h-4 text-[#eac971]" /> <span className="font-semibold text-[#ededed]">{fmtGiB(plan.disk_mb)} GB</span> NVMe</li>
                         </ul>
 
                         <div className={`vc-plan-cta ${selected ? 'is-selected' : ''}`}>
@@ -498,24 +498,24 @@ export default function CreateServerPage() {
 
           {/* Summary */}
           <aside className="vc-summary xl:sticky xl:top-6">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-300 mb-4">Order summary</div>
-            <div className="text-lg font-bold text-white truncate">{name.trim() || 'Unnamed server'}</div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#eac971] mb-4">Order summary</div>
+            <div className="text-lg font-semibold text-[#ededed] truncate">{name.trim() || 'Unnamed server'}</div>
 
             <div className="mt-5 space-y-3">
               <button type="button" onClick={() => goStep(1)} className="vc-sum-row">
-                <MapPin className="w-4 h-4 text-zinc-500" />
-                <span className="text-zinc-400">Location</span>
-                <span className="ml-auto text-white font-medium truncate">{selectedNode ? locationName(selectedNode) : '—'}</span>
+                <MapPin className="w-4 h-4 text-[#8a8a8a]" />
+                <span className="text-[#a3a3a3]">Location</span>
+                <span className="ml-auto text-[#ededed] font-medium truncate">{selectedNode ? locationName(selectedNode) : '—'}</span>
               </button>
               <button type="button" onClick={() => goStep(2)} className="vc-sum-row">
-                <Gamepad2 className="w-4 h-4 text-zinc-500" />
-                <span className="text-zinc-400">Software</span>
-                <span className="ml-auto text-white font-medium truncate">{selectedEgg ? selectedEgg.name : '—'}</span>
+                <Gamepad2 className="w-4 h-4 text-[#8a8a8a]" />
+                <span className="text-[#a3a3a3]">Software</span>
+                <span className="ml-auto text-[#ededed] font-medium truncate">{selectedEgg ? selectedEgg.name : '—'}</span>
               </button>
               <button type="button" onClick={() => goStep(3)} className="vc-sum-row">
-                <Package className="w-4 h-4 text-zinc-500" />
-                <span className="text-zinc-400">Plan</span>
-                <span className="ml-auto text-white font-medium truncate">{selectedPlan ? selectedPlan.name : '—'}</span>
+                <Package className="w-4 h-4 text-[#8a8a8a]" />
+                <span className="text-[#a3a3a3]">Plan</span>
+                <span className="ml-auto text-[#ededed] font-medium truncate">{selectedPlan ? selectedPlan.name : '—'}</span>
               </button>
             </div>
 
@@ -527,8 +527,8 @@ export default function CreateServerPage() {
                   ['Disk', `${fmtGiB(selectedPlan.disk_mb)} GB`],
                 ].map(([k, v]) => (
                   <div key={k} className="vc-sum-spec">
-                    <div className="text-[10px] uppercase tracking-wider text-zinc-500">{k}</div>
-                    <div className="text-[13px] font-semibold text-white mt-0.5">{v}</div>
+                    <div className="text-[10px] uppercase tracking-wider text-[#8a8a8a]">{k}</div>
+                    <div className="text-[13px] font-semibold text-[#ededed] mt-0.5">{v}</div>
                   </div>
                 ))}
               </div>
@@ -537,21 +537,21 @@ export default function CreateServerPage() {
             <div className="vc-divider" />
 
             <dl className="space-y-2.5 text-[13px]">
-              <div className="flex justify-between"><dt className="text-zinc-400">Your balance</dt><dd className="text-white tabular-nums">{userCoins.toFixed(2)}</dd></div>
-              <div className="flex justify-between"><dt className="text-zinc-400">Creation cost</dt><dd className="text-amber-300 tabular-nums">−{selectedPlan?.create_cost || 0}</dd></div>
-              <div className="flex justify-between"><dt className="text-zinc-400 flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> Hourly burn</dt><dd className="text-white tabular-nums">{selectedPlan?.hourly_cost || 0} / hr</dd></div>
+              <div className="flex justify-between"><dt className="text-[#a3a3a3]">Your balance</dt><dd className="text-[#ededed] tabular-nums">{userCoins.toFixed(2)}</dd></div>
+              <div className="flex justify-between"><dt className="text-[#a3a3a3]">Creation cost</dt><dd className="text-[#eac971] tabular-nums">−{selectedPlan?.create_cost || 0}</dd></div>
+              <div className="flex justify-between"><dt className="text-[#a3a3a3] flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> Hourly burn</dt><dd className="text-[#ededed] tabular-nums">{selectedPlan?.hourly_cost || 0} / hr</dd></div>
             </dl>
 
             <div className="vc-divider" />
 
             <div className="flex items-end justify-between">
               <div>
-                <div className="text-[11px] text-zinc-500">Balance after create</div>
-                <div className={`text-2xl font-extrabold tabular-nums ${afterCoins >= 0 ? 'text-white' : 'text-rose-300'}`}>
+                <div className="text-[11px] text-[#8a8a8a]">Balance after create</div>
+                <div className={`text-2xl font-semibold tabular-nums ${afterCoins >= 0 ? 'text-[#ededed]' : 'text-[#ea5a50]'}`}>
                   {afterCoins.toFixed(2)}
                 </div>
               </div>
-              {runtimeLabel && <div className="text-xs text-emerald-300 pb-1">Runs {runtimeLabel}</div>}
+              {runtimeLabel && <div className="text-xs text-[#5fbf6e] pb-1">Runs {runtimeLabel}</div>}
             </div>
 
             <button type="submit" disabled={!canCreate} className="vc-btn-primary w-full mt-5 py-3.5">
@@ -563,9 +563,9 @@ export default function CreateServerPage() {
                 <><Coins className="w-4 h-4" /> Create server · {selectedPlan?.create_cost || 0} Coins</>
               )}
             </button>
-            {!name.trim() && <p className="text-[11px] text-zinc-500 text-center mt-2.5">Enter a server name to continue.</p>}
+            {!name.trim() && <p className="text-[11px] text-[#8a8a8a] text-center mt-2.5">Enter a server name to continue.</p>}
             {afterCoins < 0 && (
-              <Link to="/afk" className="block text-[12px] text-violet-300 hover:text-violet-200 text-center mt-2.5">Earn free Coins →</Link>
+              <Link to="/afk" className="block text-[12px] text-[#eac971] hover:text-[#fad77b] text-center mt-2.5">Earn free Coins →</Link>
             )}
           </aside>
         </form>

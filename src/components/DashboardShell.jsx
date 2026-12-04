@@ -37,18 +37,18 @@ export default function DashboardShell({ children }) {
   const navItemClass = ({ isActive }) =>
     `group flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium transition-all ${
       isActive
-        ? 'bg-gradient-to-r from-indigo-500/20 via-indigo-500/10 to-transparent text-white border border-indigo-400/25 shadow-[inset_2px_0_0_#818cf8]'
+        ? 'bg-[#1e1e1e] text-[#ededed] border border-[#2c2c2c] shadow-[inset_2px_0_0_#eac971]'
         : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] border border-transparent'
     }`;
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-gradient-to-b from-[#0b0d14] to-[#07080c]">
+    <div className="flex flex-col h-full bg-[#141414]">
       {/* Quick Server Selector & Deploy Button */}
       <div className="p-3 border-b border-white/[0.07] space-y-2.5">
         <Link
           to="/server/new"
           onClick={() => setMobileOpen(false)}
-          className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-400 hover:to-violet-400 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-500/20 transition"
+          className="w-full py-2 px-3 rounded-xl bg-[#eac971] hover:bg-[#fad77b] text-[#1b1709] text-xs font-semibold flex items-center justify-center gap-1.5 transition"
         >
           <PlusCircle className="w-3.5 h-3.5" /> Create New Server
         </Link>
@@ -59,7 +59,7 @@ export default function DashboardShell({ children }) {
             <span>{servers.length} active</span>
           </div>
           <select
-            className="vx-input text-xs py-1.5 bg-[#07090e]"
+            className="vx-input text-xs py-1.5 bg-[#1a1a1a]"
             defaultValue=""
             onChange={(e) => {
               if (e.target.value) {
@@ -153,7 +153,7 @@ export default function DashboardShell({ children }) {
             onClick={() => { setShowUserMenu((v) => !v); setShowNotif(false); }}
             className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-white/[0.05] flex-1 min-w-0 text-left transition"
           >
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500/30 to-violet-500/30 border border-indigo-400/30 flex items-center justify-center text-xs font-bold text-indigo-200 shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[#1e1e1e] border border-[#333] flex items-center justify-center text-xs font-semibold text-[#eac971] shrink-0">
               {(user?.username || 'U').slice(0, 2).toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
@@ -191,9 +191,9 @@ export default function DashboardShell({ children }) {
   );
 
   return (
-    <div className="vx-dashboard min-h-screen bg-[#07080c] text-zinc-100 flex flex-col">
+    <div className="vx-dashboard min-h-screen bg-[#121212] text-zinc-100 flex flex-col">
       {/* Top Navbar */}
-      <header className="h-14 border-b border-white/[0.08] bg-[#0a0c12]/95 backdrop-blur-md sticky top-0 z-30 px-4 flex items-center justify-between">
+      <header className="h-14 border-b border-white/[0.08] bg-[#121212]/95 backdrop-blur-md sticky top-0 z-30 px-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -253,7 +253,7 @@ export default function DashboardShell({ children }) {
           </a>
           <Link
             to="/wallet"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/15 to-amber-600/10 border border-amber-400/30 text-xs font-bold text-amber-200 hover:border-amber-400/50 transition"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#eac971]/10 border border-[#eac971]/35 text-xs font-semibold text-[#eac971] hover:border-[#eac971]/60 transition"
           >
             <Coins className="w-3.5 h-3.5 text-amber-400" />
             {Number(user?.credits || 0).toFixed(2)} Coins
